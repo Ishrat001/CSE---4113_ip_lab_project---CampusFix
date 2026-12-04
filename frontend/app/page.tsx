@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import AuthModal from "../lib/auth_model";
 
 type DetectionResult = {
   category: string;
@@ -60,6 +61,10 @@ export default function CampusFixHomePage() {
   const [promptText, setPromptText] = useState(SAMPLE_PROMPTS[0].text);
   const [detected, setDetected] = useState<DetectionResult>(SAMPLE_PROMPTS[0].result);
   const [qrScanned, setQrScanned] = useState(false);
+  //add some here for login/register
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"signin" | "register">("signin");
+  const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
 
   const handleAnalyzePrompt = () => {
     const lower = promptText.toLowerCase();
@@ -131,15 +136,21 @@ export default function CampusFixHomePage() {
           </nav>
 
           <div className="flex items-center gap-3">
-            <button className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-900 transition hover:border-neutral-950">
+            <button type="button"
+              onClick={() => {
+                setAuthMode("signin");
+                setAuthOpen(true);
+              }} className="rounded-lg bg-[#DC143C] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#B01030]">
               Sign In
             </button>
-            <a
-              href="#report-box"
-              className="rounded-lg bg-[#DC143C] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#B01030]"
-            >
-              Submit Issue
-            </a>
+              <button type="button"
+                onClick={() => {
+                  setAuthMode("register");
+                  setAuthOpen(true);
+                }}
+              className="rounded-lg bg-[#DC143C] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#B01030]">
+              Register
+              </button>
           </div>
         </div>
       </header>
@@ -599,6 +610,13 @@ export default function CampusFixHomePage() {
           </div>
         </div>
       </section>
+
+      <AuthModal
+        isOpen={authOpen}
+        initialMode={authMode}
+        onClose={() => setAuthOpen(false)}
+        onSuccess={(email) => setCurrentUserEmail(email)}
+      />
 
       {/* Footer */}
       <footer className="border-t border-neutral-200 bg-neutral-950 py-10 text-neutral-400">
