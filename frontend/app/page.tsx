@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
-import AuthModal from "../lib/auth_model";
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import AuthModal, { AuthUserInfo } from "../lib/auth_model";
+import { supabase } from "../lib/supabase";
 
 type DetectionResult = {
   category: string;
@@ -64,7 +66,49 @@ export default function CampusFixHomePage() {
   //add some here for login/register
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"signin" | "register">("signin");
-  const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUserInfo | null>(null);
+  const router = useRouter();
+
+/*Browser refresh/reload korle React state reset hoy, 
+kintu Supabase session browser storage-e thake—tai useEffect na thakle 
+reload dilei user-ke logged-out dekhabe. 
+Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora jay.*/
+
+  useEffect(() => {
+    const initSession = async () => {
+      const { data } = await supabase.auth.getSession();
+      const user = data.session?.user;
+      if (user?.email) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("id, email, full_name, role")
+          .eq("id", user.id)
+          .single();
+
+        setCurrentUser({
+          id: user.id,
+          email: profile?.email || user.email,
+          fullName:
+            profile?.full_name ||
+            user.user_metadata?.full_name ||
+            user.email.split("@")[0],
+          role: profile?.role === "admin" ? "admin" : "student",
+        });
+      }
+    };
+
+    initSession();
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) {
+        setCurrentUser(null);
+      }
+    });
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, []);
 
   const handleAnalyzePrompt = () => {
     const lower = promptText.toLowerCase();
@@ -135,23 +179,49 @@ export default function CampusFixHomePage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-3">
-            <button type="button"
-              onClick={() => {
-                setAuthMode("signin");
-                setAuthOpen(true);
-              }} className="rounded-lg bg-[#DC143C] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#B01030]">
-              Sign In
-            </button>
-              <button type="button"
+          {currentUser ? (
+            <div className="flex items-center gap-3">
+              <div className="hidden text-right sm:block">
+                <p className="text-xs font-bold text-neutral-950">{currentUser.fullName}</p>
+                <p className="text-[11px] font-semibold uppercase text-[#DC143C]">
+                  {currentUser.role}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await supabase.auth.signOut();
+                  setCurrentUser(null);
+                }}
+                className="cursor-pointer rounded-lg border border-neutral-950 bg-white px-4 py-2 text-sm font-semibold text-neutral-950 transition hover:bg-neutral-950 hover:text-white"
+              >
+                Sign Out
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("signin");
+                  setAuthOpen(true);
+                }}
+                className="cursor-pointer rounded-lg border border-neutral-950 bg-white px-4 py-2 text-sm font-semibold text-neutral-950 transition hover:bg-neutral-950 hover:text-white"
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setAuthMode("register");
                   setAuthOpen(true);
                 }}
-              className="rounded-lg bg-[#DC143C] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#B01030]">
-              Register
+                className="cursor-pointer rounded-lg bg-[#DC143C] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#B01030]"
+              >
+                Register
               </button>
-          </div>
+            </div>
+          )}
         </div>
       </header>
 
@@ -615,7 +685,14 @@ export default function CampusFixHomePage() {
         isOpen={authOpen}
         initialMode={authMode}
         onClose={() => setAuthOpen(false)}
-        onSuccess={(email) => setCurrentUserEmail(email)}
+        onSuccess={(userInfo) => {
+          setCurrentUser(userInfo);
+          if (userInfo.role === "admin") {
+            router.push("/admin");
+          } else {
+            router.push("/student");
+          }
+        }}
       />
 
       {/* Footer */}

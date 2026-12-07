@@ -1,13 +1,43 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+
+export type AuthUserInfo = {
+  id: string;
+  email: string;
+  fullName: string;
+  role: "student" | "admin";
+};
 
 type AuthModalProps = {
   isOpen: boolean;
   initialMode: "signin" | "register";
   onClose: () => void;
-  onSuccess?: (userEmail: string) => void;
+  onSuccess?: (userInfo: AuthUserInfo) => void;
+};
+
+const loadProfile = async (
+  userId: string,
+  fallbackEmail: string,
+  fallbackName?: string,
+  fallbackRole?: "student" | "admin"
+): Promise<AuthUserInfo> => {
+  const { data } = await supabase
+    .from("profiles")
+    .select("id, email, full_name, role")
+    .eq("id", userId)
+    .maybeSingle();
+
+  const resolvedRole: "student" | "admin" =
+    data?.role === "admin" || fallbackRole === "admin" ? "admin" : "student";
+
+  return {
+    id: userId,
+    email: data?.email || fallbackEmail,
+    fullName: data?.full_name || fallbackName || fallbackEmail.split("@")[0],
+    role: resolvedRole,
+  };
 };
 
 export default function AuthModal({
@@ -25,10 +55,12 @@ export default function AuthModal({
   const [message, setMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  React.useEffect(() => {
-    setMode(initialMode);
-    setMessage(null);
-    setErrorMsg(null);
+  useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode);
+      setMessage(null);
+      setErrorMsg(null);
+    }
   }, [initialMode, isOpen]);
 
   if (!isOpen) return null;
@@ -40,48 +72,72 @@ export default function AuthModal({
     setErrorMsg(null);
 
     try {
-      if (mode === "signin") {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
+      if (mode === "register") {
+        const cleanName = fullName.trim();
+        const cleanEmail = email.trim();
 
-        if (error) {
-          setErrorMsg(error.message);
-        } else {
-          setMessage("Signed in successfully!");
-          if (data.user?.email && onSuccess) {
-            onSuccess(data.user.email);
-          }
-          setTimeout(() => {
-            onClose();
-          }, 700);
-        }
-      } else {
         const { data, error } = await supabase.auth.signUp({
-          email,
+          email: cleanEmail,
           password,
           options: {
             data: {
-              full_name: fullName,
-              role: role,
+              full_name: cleanName,
+              role,
             },
           },
         });
 
         if (error) {
           setErrorMsg(error.message);
-        } else {
-          setMessage(
-            data.session
-              ? "Account created and logged in!"
-              : "Registration successful! Check your email to confirm your account."
-          );
-          if (data.user?.email && onSuccess) {
-            onSuccess(data.user.email);
-          }
+          return;
         }
+
+        // Profiles row sync (if session/policy allows)
+        if (data.user?.id) {
+          await supabase.from("profiles").upsert(
+            {
+              id: data.user.id,
+              full_name: cleanName,
+              email: cleanEmail,
+              role,
+            },
+            { onConflict: "id" }
+          );
+        }
+
+        // Register successful -> switch directly to Sign In mode
+        setMode("signin");
+        setPassword("");
+        setMessage("Register successful! Please sign in to continue.");
+        return;
       }
+
+      // Sign In flow
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (error) {
+        setErrorMsg(error.message);
+        return;
+      }
+
+      const userId = data.user?.id;
+      const userEmail = data.user?.email || email.trim();
+      const metaName =
+        (data.user?.user_metadata?.full_name as string | undefined) || fullName;
+      const metaRole =
+        data.user?.user_metadata?.role === "admin" ? "admin" : role;
+
+      setMessage("Signed in successfully!");
+
+      if (userId && onSuccess) {
+        const info = await loadProfile(userId, userEmail, metaName, metaRole);
+        onSuccess(info);
+      }
+
+      onClose();
     } catch {
       setErrorMsg("Something went wrong. Please try again.");
     } finally {
@@ -106,7 +162,7 @@ export default function AuthModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-lg border border-neutral-300 px-2.5 py-1 text-sm font-bold text-neutral-700 transition hover:border-neutral-950 hover:text-neutral-950"
+            className="cursor-pointer rounded-lg border border-neutral-300 px-2.5 py-1 text-sm font-bold text-neutral-700 transition hover:border-neutral-950 hover:text-neutral-950"
           >
             ✕
           </button>
@@ -121,7 +177,7 @@ export default function AuthModal({
               setErrorMsg(null);
               setMessage(null);
             }}
-            className={`rounded-md py-2 text-xs font-bold transition ${
+            className={`cursor-pointer rounded-md py-2 text-xs font-bold transition ${
               mode === "signin"
                 ? "bg-neutral-950 text-white"
                 : "text-neutral-700 hover:text-neutral-950"
@@ -136,7 +192,7 @@ export default function AuthModal({
               setErrorMsg(null);
               setMessage(null);
             }}
-            className={`rounded-md py-2 text-xs font-bold transition ${
+            className={`cursor-pointer rounded-md py-2 text-xs font-bold transition ${
               mode === "register"
                 ? "bg-[#DC143C] text-white"
                 : "text-neutral-700 hover:text-neutral-950"
@@ -224,7 +280,7 @@ export default function AuthModal({
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-[#DC143C] py-3 text-sm font-bold text-white transition hover:bg-[#B01030] disabled:opacity-60"
+            className="w-full cursor-pointer rounded-lg bg-[#DC143C] py-3 text-sm font-bold text-white transition hover:bg-[#B01030] disabled:opacity-60"
           >
             {loading
               ? "Please wait..."
