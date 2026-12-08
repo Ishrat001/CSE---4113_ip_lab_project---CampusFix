@@ -191,14 +191,28 @@ export default function SubmitComplaintPage() {
         }
       }
 
-      if (userId) {
-        await supabase.from("complaints").insert({
+      if (!userId) {
+        setErrorMsg("Session not found. Please sign in again.");
+        return;
+      }
+
+      // EKHANEY DB INSERT + ERROR CHECK BOSBEN
+      const { data: insertedRow, error: insertError } = await supabase
+        .from("complaints")
+        .insert({
+          complaint_code: generatedId,
           user_id: userId,
           title: title.trim(),
           description: description.trim(),
           category,
-          location: `${building.trim()} • ${exactLocation.trim()} (${campusArea})`,
-          priority: category === "Security" || category === "Sanitation" ? "High" : "Medium",
+          campus_area: campusArea,
+          building: building.trim(),
+          exact_location: exactLocation.trim(),
+          location: `${building.trim()} • ${exactLocation.trim()}`,
+          priority:
+            category === "Security" || category === "Sanitation"
+              ? "High"
+              : "Medium",
           department:
             category === "Wi-Fi & Internet Connectivity"
               ? "ICT Cell / Network Support"
@@ -206,19 +220,26 @@ export default function SubmitComplaintPage() {
               ? "Canteen Monitoring Committee"
               : "Campus Facilities & Maintenance",
           status: "Pending",
+          photo_url: uploadedPhotoUrl,
           created_at: now.toISOString(),
-        });
+        })
+        .select()
+        .single();
+
+      if (insertError) {
+        setErrorMsg(`Database save failed: ${insertError.message}`);
+        return;
       }
 
       setReceipt({
-        complaintId: generatedId,
+        complaintId: insertedRow?.complaint_code || generatedId,
         submittedAt: formattedTimestamp,
         category,
         title: title.trim(),
         campusArea,
         building: building.trim(),
         exactLocation: exactLocation.trim(),
-        photoName: uploadedPhotoUrl ? photoFile?.name : photoFile?.name,
+        photoName: photoFile?.name,
       });
     } catch {
       setErrorMsg("Failed to submit complaint. Please try again.");

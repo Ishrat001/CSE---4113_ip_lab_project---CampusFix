@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
+import StudentWorkspaceSections from "../../lib/student_workspace_section";
 
 type ComplaintItem = {
   id: string;
@@ -673,146 +674,15 @@ export default function StudentHomePage() {
             </section>
           )}
 
-          {/* TAB 3: MY COMPLAINTS */}
-          {activeTab === "complaints" && (
-            <section className="mt-6">
-              <h2 className="text-lg font-extrabold text-neutral-950">My Complaints</h2>
-              <div className="mt-4 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
-                {complaints.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-4 px-5 py-4"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-extrabold text-[#DC143C]">
-                          {item.id}
-                        </span>
-                        <span className="text-xs font-semibold text-neutral-500">
-                          • {item.category} • {item.location}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-sm font-bold text-neutral-950">
-                        {item.title}
-                      </p>
-                      <p className="text-xs text-neutral-500">
-                        Department: {item.department} • Priority: {item.priority}
-                      </p>
-                    </div>
-
-                    <span
-                      className={`rounded-full px-3.5 py-1 text-xs font-bold ${
-                        item.status === "Resolved"
-                          ? "bg-neutral-950 text-white"
-                          : item.status === "In Progress"
-                          ? "bg-[#DC143C] text-white"
-                          : "border border-neutral-300 bg-neutral-100 text-neutral-900"
-                      }`}
-                    >
-                      {item.status}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* TAB 4: NOTIFICATIONS */}
-          {activeTab === "notifications" && (
-            <section className="mt-6 space-y-3">
-              <h2 className="text-lg font-extrabold text-neutral-950">Notifications</h2>
-              {complaints.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-neutral-200 bg-neutral-50 p-4"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-[#DC143C]">
-                      {item.id} • {item.status}
-                    </span>
-                    <span className="text-[11px] font-semibold text-neutral-500">
-                      {item.department}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm font-bold text-neutral-950">{item.title}</p>
-                  <p className="mt-0.5 text-xs text-neutral-600">
-                    Status updated to {item.status} at {item.location}.
-                  </p>
-                </div>
-              ))}
-            </section>
-          )}
-
-          {/* TAB 5: FEEDBACK & RATINGS */}
-          {activeTab === "feedback" && (
-            <section className="mt-6 rounded-2xl border border-neutral-200 bg-neutral-50 p-6">
-              <h2 className="text-lg font-extrabold text-neutral-950">
-                Feedback & Ratings
-              </h2>
-              <p className="mt-1 text-xs text-neutral-600">
-                Rate the resolution quality of your campus maintenance requests.
-              </p>
-
-              {feedbackSaved && (
-                <div className="mt-4 rounded-xl border border-neutral-950 bg-neutral-950 px-4 py-3 text-xs font-bold text-white">
-                  {feedbackSaved}
-                </div>
-              )}
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setFeedbackSaved(
-                    `Thank you! Rated ${rating}/5 for CampusFix resolution service.`
-                  );
-                  setFeedbackText("");
-                }}
-                className="mt-4 space-y-4"
-              >
-                <div>
-                  <label className="block text-xs font-bold uppercase text-neutral-700">
-                    Rating (1 to 5)
-                  </label>
-                  <div className="mt-2 flex gap-2">
-                    {[1, 2, 3, 4, 5].map((num) => (
-                      <button
-                        key={num}
-                        type="button"
-                        onClick={() => setRating(num)}
-                        className={`cursor-pointer rounded-lg px-4 py-2 text-xs font-extrabold ${
-                          rating === num
-                            ? "bg-[#DC143C] text-white"
-                            : "border border-neutral-300 bg-white text-neutral-950"
-                        }`}
-                      >
-                        {num} ★
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase text-neutral-700">
-                    Comments
-                  </label>
-                  <textarea
-                    rows={3}
-                    required
-                    value={feedbackText}
-                    onChange={(e) => setFeedbackText(e.target.value)}
-                    placeholder="Share your experience with the department response..."
-                    className="mt-1.5 w-full rounded-xl border border-neutral-300 bg-white p-3.5 text-sm outline-none focus:border-[#DC143C]"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="cursor-pointer rounded-lg bg-[#DC143C] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#B01030]"
-                >
-                  Submit Feedback
-                </button>
-              </form>
-            </section>
+          {/* TABS 3, 4 & 5: MY COMPLAINTS, NOTIFICATIONS & FEEDBACK */}
+          {(activeTab === "complaints" ||
+            activeTab === "notifications" ||
+            activeTab === "feedback") && (
+            <StudentWorkspaceSections
+              section={activeTab}
+              userId={userId}
+              complaints={complaints}
+            />
           )}
         </main>
       </div>

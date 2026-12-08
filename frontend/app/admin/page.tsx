@@ -180,7 +180,6 @@ export default function AdminHomePage() {
       {/* Main Layout: Left Sidebar + Right Console */}
       <div className="mx-auto flex min-h-[calc(100vh-61px)] max-w-7xl flex-col md:flex-row">
         {/* Left Navigation Sidebar */}
-        {/* Left Navigation Sidebar */}
         <aside className="w-full shrink-0 border-b border-neutral-200 bg-neutral-50 p-4 md:w-64 md:border-r md:border-b-0">
           <div className="flex items-center justify-between px-1">
             {!menuOpen ? (
