@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -13,7 +14,11 @@ type DetectionResult = {
   summary: string;
 };
 
-const SAMPLE_PROMPTS: { label: string; text: string; result: DetectionResult }[] = [
+const SAMPLE_PROMPTS: {
+  label: string;
+  text: string;
+  result: DetectionResult;
+}[] = [
   {
     label: "Lab Projector & AC",
     text: "Science Complex 3rd floor lab-302 er projector kaj korche na ar AC theke pani porche.",
@@ -58,32 +63,63 @@ const CATEGORIES = [
   { name: "Security", count: "5 active" },
 ];
 
+const MANUAL_CATEGORIES = [
+  "Wi-Fi & Internet Connectivity",
+  "Classroom & Lab Equipment",
+  "Hall Facilities",
+  "Sanitation",
+  "Food & Canteen",
+  "Security",
+  "Other",
+];
+
+const categoryMapping: Record<string, string> = {
+  "Wi-Fi & Internet": "Wi-Fi & Internet Connectivity",
+  "Classroom & Lab": "Classroom & Lab Equipment",
+  "Hall Facilities": "Hall Facilities",
+  Sanitation: "Sanitation",
+  "Food & Canteen": "Food & Canteen",
+  Security: "Security",
+};
+
 export default function CampusFixHomePage() {
   const [mode, setMode] = useState<"ai" | "manual">("ai");
   const [promptText, setPromptText] = useState(SAMPLE_PROMPTS[0].text);
-  const [detected, setDetected] = useState<DetectionResult>(SAMPLE_PROMPTS[0].result);
+  const [detected, setDetected] = useState<DetectionResult>(
+    SAMPLE_PROMPTS[0].result
+  );
+
   const [qrScanned, setQrScanned] = useState(false);
-  //add some here for login/register
+
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"signin" | "register">("signin");
   const [currentUser, setCurrentUser] = useState<AuthUserInfo | null>(null);
+
+  const [manualCategory, setManualCategory] = useState(
+    "Wi-Fi & Internet Connectivity"
+  );
+  const [manualLocation, setManualLocation] = useState("");
+  const [manualDescription, setManualDescription] = useState("");
+
+  const [authChecking, setAuthChecking] = useState(false);
+
   const router = useRouter();
 
-/*Browser refresh/reload korle React state reset hoy, 
-kintu Supabase session browser storage-e thake—tai useEffect na thakle 
-reload dilei user-ke logged-out dekhabe. 
-Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora jay.*/
-
   useEffect(() => {
+    let mounted = true;
+
     const initSession = async () => {
       const { data } = await supabase.auth.getSession();
       const user = data.session?.user;
+
       if (user?.email) {
         const { data: profile } = await supabase
           .from("profiles")
           .select("id, email, full_name, role")
           .eq("id", user.id)
-          .single();
+          .maybeSingle();
+
+        if (!mounted) return;
 
         setCurrentUser({
           id: user.id,
@@ -99,41 +135,130 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
 
     initSession();
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session?.user) {
         setCurrentUser(null);
       }
     });
 
     return () => {
-      listener.subscription.unsubscribe();
+      mounted = false;
+      subscription.unsubscribe();
     };
   }, []);
 
+  // Authentication check before accessing complaint submission.
+  const handleContinueToSubmission = async () => {
+    if (authChecking) return;
+
+    setAuthChecking(true);
+
+    try {
+      const { data, error } = await supabase.auth.getSession();
+
+      if (error) {
+        alert("Unable to verify your login. Please try again.");
+        return;
+      }
+
+      const user = data.session?.user;
+
+      // Visitor is not logged in: open authentication modal.
+      if (!user) {
+        setAuthMode("signin");
+        setAuthOpen(true);
+        return;
+      }
+
+      // Get the user's actual role from the database.
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("id, email, full_name, role")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (profileError) {
+        alert("Unable to load your account information. Please try again.");
+        return;
+      }
+
+      const userInfo: AuthUserInfo = {
+        id: user.id,
+        email: profile?.email || user.email || "",
+        fullName:
+          profile?.full_name ||
+          user.user_metadata?.full_name ||
+          user.email?.split("@")[0] ||
+          "User",
+        role: profile?.role === "admin" ? "admin" : "student",
+      };
+
+      setCurrentUser(userInfo);
+
+      if (userInfo.role === "admin") {
+        router.push("/admin");
+      } else {
+        router.push("/student");
+      }
+    } catch {
+      alert("Something went wrong. Please try again.");
+    } finally {
+      setAuthChecking(false);
+    }
+  };
+
   const handleAnalyzePrompt = () => {
+    if (!promptText.trim()) {
+      alert("Please describe your campus issue first.");
+      return;
+    }
+
     const lower = promptText.toLowerCase();
-    if (lower.includes("wifi") || lower.includes("wi-fi") || lower.includes("internet") || lower.includes("net")) {
+
+    if (
+      lower.includes("wifi") ||
+      lower.includes("wi-fi") ||
+      lower.includes("internet") ||
+      lower.includes("net")
+    ) {
       setDetected({
         category: "Wi-Fi & Connectivity",
         priority: "Medium",
         department: "ICT Cell / Network Support",
-        location: qrScanned ? "QR Verified: Hall Block B" : "Auto-extracted from prompt",
+        location: qrScanned
+          ? "QR Verified: Hall Block B"
+          : "Auto-extracted from prompt",
         summary: promptText.slice(0, 90),
       });
-    } else if (lower.includes("pani") || lower.includes("water") || lower.includes("washroom") || lower.includes("clean")) {
+    } else if (
+      lower.includes("pani") ||
+      lower.includes("water") ||
+      lower.includes("washroom") ||
+      lower.includes("clean")
+    ) {
       setDetected({
         category: "Sanitation",
         priority: "High",
         department: "Plumbing & Facilities Unit",
-        location: qrScanned ? "QR Verified: Academic Bldg 2F" : "Auto-extracted from prompt",
+        location: qrScanned
+          ? "QR Verified: Academic Bldg 2F"
+          : "Auto-extracted from prompt",
         summary: promptText.slice(0, 90),
       });
-    } else if (lower.includes("food") || lower.includes("canteen") || lower.includes("khabar")) {
+    } else if (
+      lower.includes("food") ||
+      lower.includes("canteen") ||
+      lower.includes("khabar")
+    ) {
       setDetected({
         category: "Food & Canteen",
         priority: "Medium",
         department: "Canteen Monitoring Committee",
-        location: qrScanned ? "QR Verified: Central Canteen" : "Auto-extracted from prompt",
+        location: qrScanned
+          ? "QR Verified: Central Canteen"
+          : "Auto-extracted from prompt",
         summary: promptText.slice(0, 90),
       });
     } else {
@@ -141,10 +266,28 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
         category: "Classroom & Lab Equipment",
         priority: "High",
         department: "Engineering & Maintenance Office",
-        location: qrScanned ? "QR Verified: Science Complex 302" : "Science Complex • Room 302",
+        location: qrScanned
+          ? "QR Verified: Science Complex 302"
+          : "Science Complex • Room 302",
         summary: promptText.slice(0, 90),
       });
     }
+  };
+
+  const handleCategorySelect = (categoryName: string) => {
+    setManualCategory(
+      categoryMapping[categoryName] || categoryName
+    );
+    setMode("manual");
+
+    document.getElementById("report-box")?.scrollIntoView({
+      behavior: "smooth",
+    });
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    setCurrentUser(null);
   };
 
   return (
@@ -160,7 +303,9 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
               <span className="text-xl font-extrabold tracking-tight text-neutral-950">
                 Campus<span className="text-[#DC143C]">Fix</span>
               </span>
-              <p className="text-xs text-neutral-500">University of Dhaka • Issue & Maintenance Portal</p>
+              <p className="text-xs text-neutral-500">
+                University of Dhaka • Issue & Maintenance Portal
+              </p>
             </div>
           </div>
 
@@ -182,17 +327,16 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
           {currentUser ? (
             <div className="flex items-center gap-3">
               <div className="hidden text-right sm:block">
-                <p className="text-xs font-bold text-neutral-950">{currentUser.fullName}</p>
+                <p className="text-xs font-bold text-neutral-950">
+                  {currentUser.fullName}
+                </p>
                 <p className="text-[11px] font-semibold uppercase text-[#DC143C]">
                   {currentUser.role}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={async () => {
-                  await supabase.auth.signOut();
-                  setCurrentUser(null);
-                }}
+                onClick={handleLogout}
                 className="cursor-pointer rounded-lg border border-neutral-950 bg-white px-4 py-2 text-sm font-semibold text-neutral-950 transition hover:bg-neutral-950 hover:text-white"
               >
                 Sign Out
@@ -228,7 +372,6 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
       {/* Hero Section */}
       <section className="border-b border-neutral-200 bg-neutral-50">
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-20">
-          {/* Left Content */}
           <div className="lg:col-span-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-neutral-300 bg-white px-3.5 py-1 text-xs font-semibold text-neutral-800">
               <span className="h-2 w-2 rounded-full bg-[#DC143C]" />
@@ -241,27 +384,34 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
             </h1>
 
             <p className="mt-5 text-base leading-relaxed text-neutral-600 sm:text-lg">
-              Write a single prompt or use the classic form. Scan a room QR code or select your
-              building manually—CampusFix routes your complaint straight to the right university
-              admin desk.
+              Write a single prompt or use the classic form. Scan a room QR
+              code or select your building manually—CampusFix routes your
+              complaint straight to the right university admin desk.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-4">
-              <a
-                href="#report-box"
+              <button
+                type="button"
+                onClick={() => {
+                  document.getElementById("report-box")?.scrollIntoView({
+                    behavior: "smooth",
+                  });
+                }}
                 className="rounded-lg bg-[#DC143C] px-6 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#B01030]"
               >
                 Report an Issue Now
-              </a>
-              <a
-                href="#recent-updates"
-                className="rounded-lg border border-neutral-950 bg-white px-6 py-3.5 text-sm font-bold text-neutral-950 transition hover:bg-neutral-950 hover:text-white"
+              </button>
+
+              <button
+                type="button"
+                onClick={handleContinueToSubmission}
+                disabled={authChecking}
+                className="rounded-lg border border-neutral-950 bg-white px-6 py-3.5 text-sm font-bold text-neutral-950 transition hover:bg-neutral-950 hover:text-white disabled:opacity-60"
               >
                 Track Complaint ID
-              </a>
+              </button>
             </div>
 
-            {/* Key Metrics */}
             <div className="mt-10 grid grid-cols-3 gap-4 border-t border-neutral-200 pt-6">
               <div>
                 <p className="text-2xl font-extrabold text-neutral-950">1,240+</p>
@@ -301,7 +451,6 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
                 </div>
               </div>
 
-              {/* Mini Preview Strip */}
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
@@ -338,7 +487,7 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
         </div>
       </section>
 
-      {/* Interactive Hybrid Submission Box (AI Prompt vs Manual + QR) */}
+      {/* Interactive Hybrid Submission Box */}
       <section id="report-box" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-3xl text-center">
           <span className="text-xs font-bold uppercase tracking-widest text-[#DC143C]">
@@ -348,13 +497,12 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
             Use an AI Prompt or Classic Form — Your Choice
           </h2>
           <p className="mt-3 text-sm text-neutral-600 sm:text-base">
-            Just like QR + manual entry in modern apps, you can let AI classify & route your
-            complaint or fill the structured form yourself.
+            Just like QR + manual entry in modern apps, you can let AI classify
+            & route your complaint or fill the structured form yourself.
           </p>
         </div>
 
         <div className="mt-10 rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm sm:p-8">
-          {/* Mode Switcher & QR Toggle */}
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-5">
             <div className="inline-flex rounded-lg border border-neutral-300 bg-neutral-100 p-1">
               <button
@@ -391,13 +539,14 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
               }`}
             >
               <span>[QR]</span>
-              {qrScanned ? "Location Locked via QR Scan" : "Simulate Location QR Scan"}
+              {qrScanned
+                ? "Location Locked via QR Scan"
+                : "Simulate Location QR Scan"}
             </button>
           </div>
 
           {mode === "ai" ? (
             <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-12">
-              {/* Prompt Input */}
               <div className="lg:col-span-7">
                 <label className="block text-sm font-bold text-neutral-950">
                   Describe the issue naturally
@@ -410,9 +559,10 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
                   className="mt-2 w-full rounded-xl border border-neutral-300 bg-neutral-50 p-4 text-sm text-neutral-950 outline-none transition focus:border-[#DC143C] focus:bg-white"
                 />
 
-                {/* Sample Prompt Chips */}
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold text-neutral-500">Try sample:</span>
+                  <span className="text-xs font-semibold text-neutral-500">
+                    Try sample:
+                  </span>
                   {SAMPLE_PROMPTS.map((item) => (
                     <button
                       key={item.label}
@@ -442,7 +592,6 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
                 </div>
               </div>
 
-              {/* AI Preview Card */}
               <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5 lg:col-span-5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-[#DC143C]">
@@ -464,39 +613,46 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
                   </div>
                   <div className="flex justify-between gap-2 border-b border-neutral-200 pb-2">
                     <dt className="text-neutral-500">Admin Portal</dt>
-                    <dd className="text-right font-bold text-neutral-950">{detected.department}</dd>
+                    <dd className="text-right font-bold text-neutral-950">
+                      {detected.department}
+                    </dd>
                   </div>
                   <div className="flex justify-between gap-2">
                     <dt className="text-neutral-500">Location</dt>
                     <dd className="text-right font-semibold text-neutral-800">
-                      {qrScanned ? "QR Verified: Science Complex 302" : detected.location}
+                      {qrScanned
+                        ? "QR Verified: Science Complex 302"
+                        : detected.location}
                     </dd>
                   </div>
                 </dl>
 
                 <button
                   type="button"
-                  className="mt-5 w-full rounded-lg bg-[#DC143C] py-2.5 text-sm font-bold text-white transition hover:bg-[#B01030]"
+                  onClick={handleContinueToSubmission}
+                  disabled={authChecking}
+                  className="mt-5 w-full rounded-lg bg-[#DC143C] py-2.5 text-sm font-bold text-white transition hover:bg-[#B01030] disabled:opacity-60"
                 >
-                  Confirm & Submit Complaint
+                  {authChecking ? "Checking..." : "Confirm & Submit Complaint"}
                 </button>
               </div>
             </div>
           ) : (
-            /* Classic Manual Form Preview */
             <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-bold uppercase text-neutral-700">
                   Category
                 </label>
-                <select className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-950 outline-none focus:border-[#DC143C]">
-                  <option>Wi-Fi & Internet Connectivity</option>
-                  <option>Classroom & Lab Equipment</option>
-                  <option>Hall Facilities</option>
-                  <option>Sanitation</option>
-                  <option>Food & Canteen</option>
-                  <option>Security</option>
-                  <option>Other</option>
+                <select
+                  value={manualCategory}
+                  onChange={(e) => setManualCategory(e.target.value)}
+                  className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-950 outline-none focus:border-[#DC143C]"
+                >
+                  {MANUAL_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -506,8 +662,13 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
                 </label>
                 <input
                   type="text"
-                  defaultValue={qrScanned ? "Science Complex • Room 302" : ""}
-                  placeholder="Enter Building, Hall, or Room No."
+                  value={manualLocation}
+                  onChange={(e) => setManualLocation(e.target.value)}
+                  placeholder={
+                    qrScanned
+                      ? "Science Complex • Room 302"
+                      : "Enter Building, Hall, or Room No."
+                  }
                   className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-950 outline-none focus:border-[#DC143C]"
                 />
               </div>
@@ -518,6 +679,8 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
                 </label>
                 <textarea
                   rows={3}
+                  value={manualDescription}
+                  onChange={(e) => setManualDescription(e.target.value)}
                   placeholder="Write clear details about the issue..."
                   className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-white p-3.5 text-sm text-neutral-950 outline-none focus:border-[#DC143C]"
                 />
@@ -526,9 +689,11 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
               <div className="sm:col-span-2 flex justify-end">
                 <button
                   type="button"
-                  className="rounded-lg bg-[#DC143C] px-6 py-2.5 text-sm font-bold text-white transition hover:bg-[#B01030]"
+                  onClick={handleContinueToSubmission}
+                  disabled={authChecking}
+                  className="rounded-lg bg-[#DC143C] px-6 py-2.5 text-sm font-bold text-white transition hover:bg-[#B01030] disabled:opacity-60"
                 >
-                  Submit Manual Report
+                  {authChecking ? "Checking..." : "Submit Manual Report"}
                 </button>
               </div>
             </div>
@@ -567,8 +732,12 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
                 <span className="inline-block rounded-md bg-[#DC143C] px-2.5 py-1 text-xs font-extrabold text-white">
                   STEP {item.step}
                 </span>
-                <h3 className="mt-4 text-lg font-bold text-neutral-950">{item.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-neutral-600">{item.desc}</p>
+                <h3 className="mt-4 text-lg font-bold text-neutral-950">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-neutral-600">
+                  {item.desc}
+                </p>
               </div>
             ))}
           </div>
@@ -601,16 +770,17 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
 
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {CATEGORIES.map((cat) => (
-                <a
+                <button
                   key={cat.name}
-                  href="#report-box"
-                  className="flex items-center justify-between rounded-xl border border-neutral-200 bg-white p-4 transition hover:border-[#DC143C]"
+                  type="button"
+                  onClick={() => handleCategorySelect(cat.name)}
+                  className="flex items-center justify-between rounded-xl border border-neutral-200 bg-white p-4 text-left transition hover:border-[#DC143C]"
                 >
                   <span className="font-bold text-neutral-950">{cat.name}</span>
                   <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs font-semibold text-neutral-700">
                     {cat.count}
                   </span>
-                </a>
+                </button>
               ))}
             </div>
           </div>
@@ -658,9 +828,15 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
                   className="flex flex-wrap items-center justify-between gap-4 px-6 py-4"
                 >
                   <div>
-                    <span className="text-xs font-bold text-[#DC143C]">{row.id}</span>
-                    <p className="text-sm font-bold text-neutral-950">{row.issue}</p>
-                    <p className="text-xs text-neutral-500">Assigned to: {row.dept}</p>
+                    <span className="text-xs font-bold text-[#DC143C]">
+                      {row.id}
+                    </span>
+                    <p className="text-sm font-bold text-neutral-950">
+                      {row.issue}
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      Assigned to: {row.dept}
+                    </p>
                   </div>
 
                   <span
@@ -687,6 +863,7 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
         onClose={() => setAuthOpen(false)}
         onSuccess={(userInfo) => {
           setCurrentUser(userInfo);
+
           if (userInfo.role === "admin") {
             router.push("/admin");
           } else {
@@ -699,8 +876,8 @@ Ar currentUser state thaklei UI-te student/admin flow ar Sign Out toggle kora ja
       <footer className="border-t border-neutral-200 bg-neutral-950 py-10 text-neutral-400">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-sm sm:flex-row sm:px-6 lg:px-8">
           <p className="font-semibold text-white">
-            Campus<span className="text-[#DC143C]">Fix</span> — University of Dhaka Campus Issue
-            Tracking System
+            Campus<span className="text-[#DC143C]">Fix</span> — University of
+            Dhaka Campus Issue Tracking System
           </p>
           <p className="text-xs text-neutral-400">
             CSE-4113 Project • Built with Next.js, Supabase & Tailwind CSS
