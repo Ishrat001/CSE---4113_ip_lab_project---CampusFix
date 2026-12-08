@@ -14,11 +14,21 @@ type AdminComplaint = {
   status: "Pending" | "In Progress" | "Resolved";
 };
 
+type AdminTab =
+  | "dashboard"
+  | "management"
+  | "history"
+  | "analytics"
+  | "reviews";
+
 export default function AdminHomePage() {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [adminName, setAdminName] = useState("Admin");
   const [adminEmail, setAdminEmail] = useState("");
-  const [filterStatus, setFilterStatus] = useState<"All" | "Pending" | "In Progress" | "Resolved">("All");
+  const [filterStatus, setFilterStatus] = useState<
+    "All" | "Pending" | "In Progress" | "Resolved"
+  >("All");
 
   const [items, setItems] = useState<AdminComplaint[]>([
     {
@@ -72,7 +82,9 @@ export default function AdminHomePage() {
         return;
       }
 
-      setAdminName(profile?.full_name || user.user_metadata?.full_name || "Admin");
+      setAdminName(
+        profile?.full_name || user.user_metadata?.full_name || "Admin"
+      );
 
       const { data: dbItems } = await supabase
         .from("complaints")
@@ -87,7 +99,10 @@ export default function AdminHomePage() {
     loadAdmin();
   }, [router]);
 
-  const handleStatusChange = async (id: string, nextStatus: "Pending" | "In Progress" | "Resolved") => {
+  const handleStatusChange = async (
+    id: string,
+    nextStatus: "Pending" | "In Progress" | "Resolved"
+  ) => {
     setItems((prev) =>
       prev.map((row) => (row.id === id ? { ...row, status: nextStatus } : row))
     );
@@ -100,134 +115,351 @@ export default function AdminHomePage() {
     router.push("/");
   };
 
-  const visibleItems =
-    filterStatus === "All" ? items : items.filter((item) => item.status === filterStatus);
-
+  const totalCount = items.length;
   const pendingCount = items.filter((i) => i.status === "Pending").length;
   const inProgressCount = items.filter((i) => i.status === "In Progress").length;
   const resolvedCount = items.filter((i) => i.status === "Resolved").length;
 
+  const visibleItems =
+    filterStatus === "All"
+      ? items
+      : items.filter((item) => item.status === filterStatus);
+
+  const historyItems = items.filter((item) => item.status === "Resolved");
+
+  const navItems: { id: AdminTab; label: string }[] = [
+    { id: "dashboard", label: "Dashboard" },
+    { id: "management", label: "Complaint Management" },
+    { id: "history", label: "Complaint History" },
+    { id: "analytics", label: "Reports & Analytics" },
+    { id: "reviews", label: "Feedback & Reviews" },
+  ];
+
   return (
     <div className="min-h-screen bg-white text-neutral-950">
-      <header className="border-b border-neutral-200 bg-neutral-950 text-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#DC143C] font-extrabold text-white">
-              CF
-            </div>
-            <div>
-              <span className="text-xl font-extrabold">
-                Campus<span className="text-[#DC143C]">Fix</span>
-              </span>
-              <p className="text-xs font-semibold text-neutral-400">Admin Operations Desk</p>
+      {/* Top Bar (Black + Crimson Red) */}
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-neutral-800 bg-neutral-950 px-4 py-3.5 text-white sm:px-6">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#DC143C] text-sm font-extrabold text-white">
+            CF
+          </div>
+          <div>
+            <span className="text-lg font-extrabold tracking-tight">
+              Campus<span className="text-[#DC143C]">Fix</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Top-Right Account Symbol + Info + Sign Out */}
+        <div className="flex items-center gap-3.5">
+          <div className="flex items-center gap-2.5 rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-1.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#DC143C] text-xs font-extrabold text-white">
+              {adminName.charAt(0).toUpperCase()}
+            </span>
+            <div className="hidden text-left sm:block">
+              <p className="text-xs font-bold leading-tight text-white">
+                {adminName}
+              </p>
+              <p className="text-[11px] leading-tight text-neutral-400">
+                {adminEmail || "Admin"}
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="text-right">
-              <p className="text-sm font-bold text-white">{adminName}</p>
-              <p className="text-xs text-neutral-400">{adminEmail}</p>
-            </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="cursor-pointer rounded-lg bg-[#DC143C] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#B01030]"
-            >
-              Sign Out
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="cursor-pointer rounded-lg bg-[#DC143C] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#B01030]"
+          >
+            Sign Out
+          </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-widest text-[#DC143C]">
-              Department & Hall Console
-            </span>
-            <h1 className="mt-1 text-2xl font-extrabold text-neutral-950 sm:text-3xl">
-              Campus Issue Queue
-            </h1>
+      {/* Main Layout: Left Sidebar + Right Console */}
+      <div className="mx-auto flex min-h-[calc(100vh-61px)] max-w-7xl flex-col md:flex-row">
+        {/* Left Navigation Sidebar */}
+        <aside className="w-full shrink-0 border-b border-neutral-200 bg-neutral-50 p-4 md:w-64 md:border-r md:border-b-0">
+          <p className="px-3 text-[11px] font-extrabold uppercase tracking-widest text-neutral-500">
+            ADMIN MENU
+          </p>
+
+          <nav className="mt-3 flex flex-row gap-1.5 overflow-x-auto md:flex-col">
+            {navItems.map((nav) => {
+              const isActive = activeTab === nav.id;
+              return (
+                <button
+                  key={nav.id}
+                  type="button"
+                  onClick={() => setActiveTab(nav.id)}
+                  className={`cursor-pointer whitespace-nowrap rounded-lg px-3.5 py-2.5 text-left text-sm font-bold transition ${
+                    isActive
+                      ? "bg-[#DC143C] text-white"
+                      : "text-neutral-800 hover:bg-neutral-200/70 hover:text-neutral-950"
+                  }`}
+                >
+                  {nav.label}
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        {/* Right Main Content */}
+        <main className="flex-1 bg-white p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-5">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-widest text-[#DC143C]">
+                Department & Hall Console
+              </span>
+              <h1 className="mt-1 text-2xl font-extrabold text-neutral-950 sm:text-3xl">
+                {navItems.find((n) => n.id === activeTab)?.label || "Dashboard"}
+              </h1>
+            </div>
+
+            {(activeTab === "dashboard" || activeTab === "management") && (
+              <div className="flex flex-wrap gap-2">
+                {(["All", "Pending", "In Progress", "Resolved"] as const).map(
+                  (tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setFilterStatus(tab)}
+                      className={`cursor-pointer rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                        filterStatus === tab
+                          ? "bg-[#DC143C] text-white"
+                          : "border border-neutral-300 bg-white text-neutral-800 hover:border-neutral-950"
+                      }`}
+                    >
+                      {tab}
+                    </button>
+                  )
+                )}
+              </div>
+            )}
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {(["All", "Pending", "In Progress", "Resolved"] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setFilterStatus(tab)}
-                className={`cursor-pointer rounded-lg px-3.5 py-2 text-xs font-bold transition ${
-                  filterStatus === tab
-                    ? "bg-[#DC143C] text-white"
-                    : "border border-neutral-300 bg-white text-neutral-800 hover:border-neutral-950"
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
-        </div>
+          {/* 2x2 Summary Cards (White + Black + Crimson Red only) */}
+          <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5">
+              <p className="text-xs font-bold uppercase text-neutral-600">
+                Total Complaints
+              </p>
+              <p className="mt-2 text-3xl font-extrabold text-neutral-950">
+                {totalCount}
+              </p>
+            </div>
 
-        {/* Summary Cards */}
-        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
-            <p className="text-xs font-bold uppercase text-neutral-500">Total Issues</p>
-            <p className="mt-1 text-2xl font-extrabold text-neutral-950">{items.length}</p>
-          </div>
-          <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
-            <p className="text-xs font-bold uppercase text-neutral-500">Pending</p>
-            <p className="mt-1 text-2xl font-extrabold text-neutral-950">{pendingCount}</p>
-          </div>
-          <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
-            <p className="text-xs font-bold uppercase text-neutral-500">In Progress</p>
-            <p className="mt-1 text-2xl font-extrabold text-[#DC143C]">{inProgressCount}</p>
-          </div>
-          <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
-            <p className="text-xs font-bold uppercase text-neutral-500">Resolved</p>
-            <p className="mt-1 text-2xl font-extrabold text-neutral-950">{resolvedCount}</p>
-          </div>
-        </div>
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5">
+              <p className="text-xs font-bold uppercase text-neutral-600">
+                Pending
+              </p>
+              <p className="mt-2 text-3xl font-extrabold text-[#DC143C]">
+                {pendingCount}
+              </p>
+            </div>
 
-        {/* Queue Table/List */}
-        <div className="mt-8 overflow-hidden rounded-2xl border border-neutral-200 bg-white">
-          <div className="divide-y divide-neutral-200">
-            {visibleItems.map((row) => (
-              <div
-                key={row.id}
-                className="flex flex-wrap items-center justify-between gap-4 px-6 py-4"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-extrabold text-[#DC143C]">{row.id}</span>
-                    <span className="text-xs font-semibold text-neutral-500">
-                      • {row.location} • Priority: {row.priority}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm font-bold text-neutral-950">{row.title}</p>
-                  <p className="text-xs text-neutral-500">
-                    Category: {row.category} • Assigned: {row.department}
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5">
+              <p className="text-xs font-bold uppercase text-neutral-600">
+                In Progress
+              </p>
+              <p className="mt-2 text-3xl font-extrabold text-neutral-950">
+                {inProgressCount}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5">
+              <p className="text-xs font-bold uppercase text-neutral-600">
+                Resolved
+              </p>
+              <p className="mt-2 text-3xl font-extrabold text-neutral-950">
+                {resolvedCount}
+              </p>
+            </div>
+          </div>
+
+          {/* TAB 1 & 2: DASHBOARD / COMPLAINT MANAGEMENT */}
+          {(activeTab === "dashboard" || activeTab === "management") && (
+            <section className="mt-8">
+              <h2 className="text-lg font-extrabold text-neutral-950">
+                {activeTab === "dashboard"
+                  ? "Recent Campus Complaints"
+                  : "Manage & Update Complaint Status"}
+              </h2>
+
+              <div className="mt-4 overflow-hidden rounded-xl border border-neutral-200 bg-white">
+                <div className="divide-y divide-neutral-200">
+                  {visibleItems.map((row) => (
+                    <div
+                      key={row.id}
+                      className="flex flex-wrap items-center justify-between gap-4 px-5 py-4"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-extrabold text-[#DC143C]">
+                            {row.id}
+                          </span>
+                          <span className="text-xs font-semibold text-neutral-500">
+                            • {row.location} • Priority: {row.priority}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm font-bold text-neutral-950">
+                          {row.title}
+                        </p>
+                        <p className="text-xs text-neutral-500">
+                          Category: {row.category} • Assigned: {row.department}
+                        </p>
+                      </div>
+
+                      <select
+                        value={row.status}
+                        onChange={(e) =>
+                          handleStatusChange(
+                            row.id,
+                            e.target.value as
+                              | "Pending"
+                              | "In Progress"
+                              | "Resolved"
+                          )
+                        }
+                        className="cursor-pointer rounded-lg border border-neutral-950 bg-white px-3 py-2 text-xs font-bold text-neutral-950 outline-none focus:border-[#DC143C]"
+                      >
+                        <option value="Pending">Pending</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Resolved">Resolved</option>
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* TAB 3: COMPLAINT HISTORY */}
+          {activeTab === "history" && (
+            <section className="mt-8">
+              <h2 className="text-lg font-extrabold text-neutral-950">
+                Resolved Complaint History
+              </h2>
+              <div className="mt-4 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
+                {historyItems.length > 0 ? (
+                  historyItems.map((row) => (
+                    <div
+                      key={row.id}
+                      className="flex flex-wrap items-center justify-between gap-4 px-5 py-4"
+                    >
+                      <div>
+                        <span className="text-xs font-extrabold text-[#DC143C]">
+                          {row.id} • {row.location}
+                        </span>
+                        <p className="mt-1 text-sm font-bold text-neutral-950">
+                          {row.title}
+                        </p>
+                        <p className="text-xs text-neutral-500">
+                          Department: {row.department}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-neutral-950 px-3.5 py-1 text-xs font-bold text-white">
+                        Resolved
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <p className="p-5 text-sm text-neutral-600">
+                    No resolved complaints in history yet.
                   </p>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* TAB 4: REPORTS & ANALYTICS */}
+          {activeTab === "analytics" && (
+            <section className="mt-8 rounded-xl border border-neutral-200 bg-neutral-50 p-6">
+              <h2 className="text-lg font-extrabold text-neutral-950">
+                Resolution Breakdown
+              </h2>
+              <div className="mt-4 space-y-4">
+                <div>
+                  <div className="flex justify-between text-xs font-bold">
+                    <span>Pending</span>
+                    <span>{pendingCount} / {totalCount || 1}</span>
+                  </div>
+                  <div className="mt-1.5 h-2.5 w-full rounded-full bg-neutral-200">
+                    <div
+                      className="h-2.5 rounded-full bg-[#DC143C]"
+                      style={{
+                        width: `${totalCount ? (pendingCount / totalCount) * 100 : 0}%`,
+                      }}
+                    />
+                  </div>
                 </div>
 
-                <select
-                  value={row.status}
-                  onChange={(e) =>
-                    handleStatusChange(
-                      row.id,
-                      e.target.value as "Pending" | "In Progress" | "Resolved"
-                    )
-                  }
-                  className="cursor-pointer rounded-lg border border-neutral-950 bg-white px-3 py-2 text-xs font-bold text-neutral-950 outline-none focus:border-[#DC143C]"
-                >
-                  <option value="Pending">Pending</option>
-                  <option value="In Progress">In Progress</option>
-                  <option value="Resolved">Resolved</option>
-                </select>
+                <div>
+                  <div className="flex justify-between text-xs font-bold">
+                    <span>In Progress</span>
+                    <span>{inProgressCount} / {totalCount || 1}</span>
+                  </div>
+                  <div className="mt-1.5 h-2.5 w-full rounded-full bg-neutral-200">
+                    <div
+                      className="h-2.5 rounded-full bg-neutral-950"
+                      style={{
+                        width: `${totalCount ? (inProgressCount / totalCount) * 100 : 0}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-xs font-bold">
+                    <span>Resolved</span>
+                    <span>{resolvedCount} / {totalCount || 1}</span>
+                  </div>
+                  <div className="mt-1.5 h-2.5 w-full rounded-full bg-neutral-200">
+                    <div
+                      className="h-2.5 rounded-full bg-[#DC143C]"
+                      style={{
+                        width: `${totalCount ? (resolvedCount / totalCount) * 100 : 0}%`,
+                      }}
+                    />
+                  </div>
+                </div>
               </div>
-            ))}
-          </div>
-        </div>
-      </main>
+            </section>
+          )}
+
+          {/* TAB 5: FEEDBACK & REVIEWS */}
+          {activeTab === "reviews" && (
+            <section className="mt-8 space-y-3">
+              <h2 className="text-lg font-extrabold text-neutral-950">
+                Student Feedback & Reviews
+              </h2>
+              <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-[#DC143C]">
+                    5.0 ★ • Science Complex Lab 302
+                  </span>
+                  <span className="text-xs text-neutral-500">Engineering Unit</span>
+                </div>
+                <p className="mt-1 text-sm font-bold text-neutral-950">
+                  “Projector and AC leak were checked promptly after reporting.”
+                </p>
+              </div>
+              <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-[#DC143C]">
+                    4.5 ★ • Kabi Sufia Kamal Hall
+                  </span>
+                  <span className="text-xs text-neutral-500">ICT Cell</span>
+                </div>
+                <p className="mt-1 text-sm font-bold text-neutral-950">
+                  “East wing Wi-Fi speed improved after router update.”
+                </p>
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

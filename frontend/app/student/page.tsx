@@ -15,8 +15,16 @@ type ComplaintItem = {
   created_at?: string;
 };
 
+type NavTab =
+  | "dashboard"
+  | "submit"
+  | "complaints"
+  | "notifications"
+  | "feedback";
+
 export default function StudentHomePage() {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
   const [userName, setUserName] = useState("Student");
   const [userEmail, setUserEmail] = useState("");
   const [userId, setUserId] = useState<string | null>(null);
@@ -38,6 +46,11 @@ export default function StudentHomePage() {
   const [manualPriority, setManualPriority] = useState<"Low" | "Medium" | "High" | "Critical">("Medium");
   const [manualDesc, setManualDesc] = useState("");
 
+  // Feedback state
+  const [rating, setRating] = useState<number>(5);
+  const [feedbackText, setFeedbackText] = useState("");
+  const [feedbackSaved, setFeedbackSaved] = useState<string | null>(null);
+
   const [complaints, setComplaints] = useState<ComplaintItem[]>([
     {
       id: "CF-101",
@@ -47,6 +60,24 @@ export default function StudentHomePage() {
       priority: "High",
       department: "Engineering & Maintenance Office",
       status: "In Progress",
+    },
+    {
+      id: "CF-102",
+      title: "Hall 4th floor east wing Wi-Fi router reset",
+      category: "Wi-Fi & Internet",
+      location: "Kabi Sufia Kamal Hall • 4F East",
+      priority: "Medium",
+      department: "ICT Cell / Network Support",
+      status: "Resolved",
+    },
+    {
+      id: "CF-103",
+      title: "Academic building 2nd floor water line check",
+      category: "Sanitation",
+      location: "Academic Building • 2nd Floor",
+      priority: "Critical",
+      department: "Plumbing & Facilities Unit",
+      status: "Pending",
     },
   ]);
   const [submitting, setSubmitting] = useState(false);
@@ -75,7 +106,12 @@ export default function StudentHomePage() {
         return;
       }
 
-      setUserName(profile?.full_name || user.user_metadata?.full_name || user.email?.split("@")[0] || "Student");
+      setUserName(
+        profile?.full_name ||
+          user.user_metadata?.full_name ||
+          user.email?.split("@")[0] ||
+          "Student"
+      );
 
       const { data: dbComplaints } = await supabase
         .from("complaints")
@@ -128,12 +164,11 @@ export default function StudentHomePage() {
         : manualTitle.trim() || manualDesc.trim().slice(0, 80);
 
     const finalCategory = mode === "ai" ? aiCategory : manualCategory;
-    const finalLocation =
-      qrScanned
-        ? "QR Verified Location"
-        : mode === "ai"
-        ? aiLocation
-        : manualLocation || "Campus Area";
+    const finalLocation = qrScanned
+      ? "QR Verified Location"
+      : mode === "ai"
+      ? aiLocation
+      : manualLocation || "Campus Area";
     const finalPriority = mode === "ai" ? aiPriority : manualPriority;
     const finalDept =
       finalCategory === "Wi-Fi & Internet"
@@ -189,6 +224,7 @@ export default function StudentHomePage() {
         setManualLocation("");
         setManualDesc("");
       }
+      setActiveTab("complaints");
     } finally {
       setSubmitting(false);
     }
@@ -199,278 +235,556 @@ export default function StudentHomePage() {
     router.push("/");
   };
 
+  const totalCount = complaints.length;
+  const resolvedCount = complaints.filter((c) => c.status === "Resolved").length;
+  const inProgressCount = complaints.filter((c) => c.status === "In Progress").length;
+  const unreadCount = complaints.filter((c) => c.status !== "Resolved").length;
+
+  const navItems: { id: NavTab; label: string }[] = [
+    { id: "dashboard", label: "Dashboard" },
+    { id: "submit", label: "Submit Complaint" },
+    { id: "complaints", label: "My Complaints" },
+    { id: "notifications", label: "Notifications" },
+    { id: "feedback", label: "Feedback & Ratings" },
+  ];
+
   return (
     <div className="min-h-screen bg-white text-neutral-950">
-      {/* Top Navbar */}
-      <header className="border-b border-neutral-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#DC143C] font-extrabold text-white">
-              CF
-            </div>
-            <div>
-              <span className="text-xl font-extrabold">
-                Campus<span className="text-[#DC143C]">Fix</span>
-              </span>
-              <p className="text-xs font-semibold text-neutral-500">Student Workspace</p>
-            </div>
+      {/* Top Bar (Black + Crimson Accent) */}
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-neutral-800 bg-neutral-950 px-4 py-3.5 text-white sm:px-6">
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#DC143C] text-sm font-extrabold text-white">
+            CF
           </div>
-
-          <div className="flex items-center gap-4">
-            <div className="text-right">
-              <p className="text-sm font-bold text-neutral-950">{userName}</p>
-              <p className="text-xs text-neutral-500">{userEmail}</p>
-            </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="cursor-pointer rounded-lg border border-neutral-950 bg-white px-4 py-2 text-xs font-bold text-neutral-950 transition hover:bg-neutral-950 hover:text-white"
-            >
-              Sign Out
-            </button>
-          </div>
+          <span className="text-lg font-extrabold tracking-tight">
+            Campus<span className="text-[#DC143C]">Fix</span>
+          </span>
         </div>
-      </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        {/* Welcome Banner */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-neutral-200 bg-neutral-50 p-6">
-          <div>
-            <span className="rounded bg-[#DC143C] px-2.5 py-1 text-[11px] font-bold uppercase text-white">
-              Student Home
-            </span>
-            <h1 className="mt-2 text-2xl font-extrabold text-neutral-950 sm:text-3xl">
-              Welcome back, {userName}
-            </h1>
-            <p className="mt-1 text-sm text-neutral-600">
-              Report campus issues via AI prompt or manual form and track resolution status.
-            </p>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => setActiveTab("notifications")}
+            aria-label="Notifications"
+            className="relative cursor-pointer rounded-lg border border-neutral-800 bg-neutral-900 px-2.5 py-1.5 text-xs font-bold text-white transition hover:border-[#DC143C]"
+          >
+            🔔
+            {unreadCount > 0 && (
+              <span className="ml-1.5 rounded-full bg-[#DC143C] px-1.5 py-0.5 text-[10px] text-white">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+
+          <div className="hidden text-right sm:block">
+            <p className="text-xs font-bold text-white">{userName}</p>
+            <p className="text-[11px] text-neutral-400">{userEmail || "Student"}</p>
           </div>
 
           <button
             type="button"
-            onClick={() => setQrScanned(!qrScanned)}
-            className={`cursor-pointer rounded-lg border px-4 py-2.5 text-xs font-bold transition ${
-              qrScanned
-                ? "border-[#DC143C] bg-[#DC143C] text-white"
-                : "border-neutral-950 bg-white text-neutral-950 hover:bg-neutral-100"
-            }`}
+            onClick={handleLogout}
+            className="cursor-pointer rounded-lg bg-[#DC143C] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#B01030]"
           >
-            {qrScanned ? "QR Location Locked ✓" : "Simulate Location QR Scan"}
+            Sign Out
           </button>
         </div>
+      </header>
 
-        {/* Reporting Box */}
-        <section className="mt-8 rounded-2xl border border-neutral-200 bg-white p-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-4">
-            <h2 className="text-xl font-extrabold text-neutral-950">Submit a New Issue</h2>
+      {/* Main Split Layout: Left Sidebar + Right Workspace */}
+      <div className="mx-auto flex min-h-[calc(100vh-61px)] max-w-7xl flex-col md:flex-row">
+        {/* Left Navigation Sidebar (White + Black + Crimson Red) */}
+        <aside className="w-full shrink-0 border-b border-neutral-200 bg-neutral-50 p-4 md:w-64 md:border-r md:border-b-0">
+          <p className="px-3 text-[11px] font-extrabold uppercase tracking-widest text-neutral-500">
+            MENU
+          </p>
 
-            <div className="inline-flex rounded-lg border border-neutral-300 bg-neutral-100 p-1">
-              <button
-                type="button"
-                onClick={() => setMode("ai")}
-                className={`cursor-pointer rounded-md px-4 py-1.5 text-xs font-bold ${
-                  mode === "ai" ? "bg-[#DC143C] text-white" : "text-neutral-700"
-                }`}
-              >
-                AI Prompt Mode
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("manual")}
-                className={`cursor-pointer rounded-md px-4 py-1.5 text-xs font-bold ${
-                  mode === "manual" ? "bg-neutral-950 text-white" : "text-neutral-700"
-                }`}
-              >
-                Manual Form
-              </button>
+          <nav className="mt-3 flex flex-row gap-1.5 overflow-x-auto md:flex-col">
+            {navItems.map((item) => {
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setFeedbackMsg(null);
+                    setFeedbackSaved(null);
+                  }}
+                  className={`cursor-pointer whitespace-nowrap rounded-lg px-3.5 py-2.5 text-left text-sm font-bold transition ${
+                    isActive
+                      ? "bg-[#DC143C] text-white"
+                      : "text-neutral-800 hover:bg-neutral-200/70 hover:text-neutral-950"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="mt-6 hidden rounded-xl border border-neutral-200 bg-white p-3.5 md:block">
+            <p className="text-[11px] font-bold uppercase text-neutral-500">Location QR</p>
+            <p className="mt-1 text-xs font-bold text-neutral-950">
+              {qrScanned ? "QR Verified ✓" : "Not Scanned"}
+            </p>
+            <button
+              type="button"
+              onClick={() => setQrScanned(!qrScanned)}
+              className="mt-2.5 w-full cursor-pointer rounded-lg border border-neutral-950 bg-white py-1.5 text-xs font-bold text-neutral-950 transition hover:bg-neutral-950 hover:text-white"
+            >
+              {qrScanned ? "Clear QR Lock" : "Simulate QR Scan"}
+            </button>
+          </div>
+        </aside>
+
+        {/* Right Main Content */}
+        <main className="flex-1 bg-white p-6 sm:p-8">
+          {/* Header Row */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-5">
+            <div>
+              <h1 className="text-2xl font-extrabold text-neutral-950 sm:text-3xl">
+                Dashboard Overview
+              </h1>
+              <p className="mt-1 text-sm font-medium text-neutral-600">
+                Welcome back, {userName}!
+              </p>
             </div>
+
+            {activeTab !== "submit" && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("submit")}
+                className="cursor-pointer rounded-lg bg-[#DC143C] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#B01030]"
+              >
+                + Submit Complaint
+              </button>
+            )}
           </div>
 
           {feedbackMsg && (
-            <div className="mt-4 rounded-xl border border-neutral-950 bg-neutral-950 px-4 py-3 text-xs font-bold text-white">
+            <div className="mt-5 rounded-xl border border-neutral-950 bg-neutral-950 px-4 py-3 text-xs font-bold text-white">
               {feedbackMsg}
             </div>
           )}
 
-          <form onSubmit={handleCreateComplaint} className="mt-5 space-y-4">
-            {mode === "ai" ? (
-              <>
-                <div>
-                  <label className="block text-xs font-bold uppercase text-neutral-700">
-                    Describe Your Issue in Natural Language
-                  </label>
-                  <textarea
-                    rows={3}
-                    required
-                    value={promptInput}
-                    onChange={(e) => setPromptInput(e.target.value)}
-                    placeholder="Example: Hall 3rd floor washroom e pani nei ba Science lab er projector nosto..."
-                    className="mt-1.5 w-full rounded-xl border border-neutral-300 bg-neutral-50 p-3.5 text-sm text-neutral-950 outline-none focus:border-[#DC143C] focus:bg-white"
-                  />
+          {/* TAB 1: DASHBOARD */}
+          {activeTab === "dashboard" && (
+            <>
+              {/* 2x2 Stats Grid (Crimson Red & Black accents only) */}
+              <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5">
+                  <p className="text-3xl font-extrabold text-neutral-950">
+                    {String(totalCount).padStart(2, "0")}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-neutral-600">
+                    Total Complaints
+                  </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={runAiClassification}
-                    className="cursor-pointer rounded-lg border border-neutral-950 bg-white px-4 py-2 text-xs font-bold text-neutral-950 transition hover:bg-neutral-950 hover:text-white"
-                  >
-                    Auto-Detect Category & Priority
-                  </button>
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5">
+                  <p className="text-3xl font-extrabold text-neutral-950">
+                    {String(resolvedCount).padStart(2, "0")}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-neutral-600">Resolved</p>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <div>
-                    <p className="text-[11px] font-bold uppercase text-neutral-500">Category</p>
-                    <p className="mt-1 text-sm font-bold text-neutral-950">{aiCategory}</p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-bold uppercase text-neutral-500">Priority</p>
-                    <p className="mt-1 text-sm font-bold text-[#DC143C]">{aiPriority}</p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-bold uppercase text-neutral-500">Department</p>
-                    <p className="mt-1 text-sm font-bold text-neutral-950">{aiDept}</p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-bold uppercase text-neutral-500">Location</p>
-                    <p className="mt-1 text-sm font-bold text-neutral-950">{aiLocation}</p>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-bold uppercase text-neutral-700">
-                    Issue Title
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={manualTitle}
-                    onChange={(e) => setManualTitle(e.target.value)}
-                    placeholder="Short title of the problem"
-                    className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-neutral-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#DC143C] focus:bg-white"
-                  />
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5">
+                  <p className="text-3xl font-extrabold text-[#DC143C]">
+                    {String(inProgressCount).padStart(2, "0")}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-neutral-600">
+                    In Progress
+                  </p>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold uppercase text-neutral-700">
-                    Category
-                  </label>
-                  <select
-                    value={manualCategory}
-                    onChange={(e) => setManualCategory(e.target.value)}
-                    className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-neutral-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#DC143C] focus:bg-white"
-                  >
-                    <option>Wi-Fi & Internet</option>
-                    <option>Classroom & Lab Equipment</option>
-                    <option>Hall Facilities</option>
-                    <option>Sanitation</option>
-                    <option>Food & Canteen</option>
-                    <option>Security</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase text-neutral-700">
-                    Location
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={qrScanned ? "QR Verified Location" : manualLocation}
-                    onChange={(e) => setManualLocation(e.target.value)}
-                    placeholder="Building / Hall / Room number"
-                    className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-neutral-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#DC143C] focus:bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase text-neutral-700">
-                    Priority
-                  </label>
-                  <select
-                    value={manualPriority}
-                    onChange={(e) =>
-                      setManualPriority(e.target.value as "Low" | "Medium" | "High" | "Critical")
-                    }
-                    className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-neutral-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#DC143C] focus:bg-white"
-                  >
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
-                    <option value="Critical">Critical</option>
-                  </select>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold uppercase text-neutral-700">
-                    Detailed Description
-                  </label>
-                  <textarea
-                    rows={3}
-                    required
-                    value={manualDesc}
-                    onChange={(e) => setManualDesc(e.target.value)}
-                    placeholder="Provide clear details..."
-                    className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-neutral-50 p-3.5 text-sm outline-none focus:border-[#DC143C] focus:bg-white"
-                  />
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-5">
+                  <p className="text-3xl font-extrabold text-neutral-950">
+                    {String(unreadCount).padStart(2, "0")}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-neutral-600">
+                    Unread Updates
+                  </p>
                 </div>
               </div>
-            )}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="cursor-pointer rounded-lg bg-[#DC143C] px-6 py-2.5 text-sm font-bold text-white transition hover:bg-[#B01030] disabled:opacity-60"
-            >
-              {submitting ? "Submitting..." : "Submit Complaint"}
-            </button>
-          </form>
-        </section>
+              {/* Recent Complaints */}
+              <section className="mt-8">
+                <h2 className="text-base font-extrabold text-neutral-950">
+                  Recent Complaints
+                </h2>
+                <p className="text-xs text-neutral-500">
+                  View your latest complaint activity
+                </p>
 
-        {/* My Complaints List */}
-        <section className="mt-10">
-          <h2 className="text-xl font-extrabold text-neutral-950">My Reported Issues</h2>
-          <div className="mt-4 overflow-hidden rounded-2xl border border-neutral-200 bg-white">
-            <div className="divide-y divide-neutral-200">
+                <div className="mt-4 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
+                  {complaints.slice(0, 4).map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-extrabold text-[#DC143C]">
+                            {item.id}
+                          </span>
+                          <span className="text-xs text-neutral-500">
+                            • {item.location} • {item.priority}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-sm font-bold text-neutral-950">
+                          {item.title}
+                        </p>
+                      </div>
+
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-bold ${
+                          item.status === "Resolved"
+                            ? "bg-neutral-950 text-white"
+                            : item.status === "In Progress"
+                            ? "bg-[#DC143C] text-white"
+                            : "border border-neutral-300 bg-neutral-100 text-neutral-900"
+                        }`}
+                      >
+                        {item.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </>
+          )}
+
+          {/* TAB 2: SUBMIT COMPLAINT */}
+          {activeTab === "submit" && (
+            <section className="mt-6 rounded-2xl border border-neutral-200 bg-neutral-50 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-200 pb-4">
+                <h2 className="text-lg font-extrabold text-neutral-950">
+                  Submit a New Issue
+                </h2>
+
+                <div className="inline-flex rounded-lg border border-neutral-300 bg-white p-1">
+                  <button
+                    type="button"
+                    onClick={() => setMode("ai")}
+                    className={`cursor-pointer rounded-md px-3.5 py-1.5 text-xs font-bold ${
+                      mode === "ai"
+                        ? "bg-[#DC143C] text-white"
+                        : "text-neutral-700"
+                    }`}
+                  >
+                    AI Prompt Mode
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode("manual")}
+                    className={`cursor-pointer rounded-md px-3.5 py-1.5 text-xs font-bold ${
+                      mode === "manual"
+                        ? "bg-neutral-950 text-white"
+                        : "text-neutral-700"
+                    }`}
+                  >
+                    Manual Form
+                  </button>
+                </div>
+              </div>
+
+              <form onSubmit={handleCreateComplaint} className="mt-5 space-y-4">
+                {mode === "ai" ? (
+                  <>
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-neutral-700">
+                        Describe Your Issue
+                      </label>
+                      <textarea
+                        rows={3}
+                        required
+                        value={promptInput}
+                        onChange={(e) => setPromptInput(e.target.value)}
+                        placeholder="Example: Hall 3rd floor washroom e pani nei ba Science lab er projector nosto..."
+                        className="mt-1.5 w-full rounded-xl border border-neutral-300 bg-white p-3.5 text-sm text-neutral-950 outline-none focus:border-[#DC143C]"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={runAiClassification}
+                      className="cursor-pointer rounded-lg border border-neutral-950 bg-white px-4 py-2 text-xs font-bold text-neutral-950 transition hover:bg-neutral-950 hover:text-white"
+                    >
+                      Auto-Detect Category & Priority
+                    </button>
+
+                    <div className="grid grid-cols-1 gap-3 rounded-xl border border-neutral-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+                      <div>
+                        <p className="text-[11px] font-bold uppercase text-neutral-500">
+                          Category
+                        </p>
+                        <p className="mt-1 text-sm font-bold text-neutral-950">
+                          {aiCategory}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-bold uppercase text-neutral-500">
+                          Priority
+                        </p>
+                        <p className="mt-1 text-sm font-bold text-[#DC143C]">
+                          {aiPriority}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-bold uppercase text-neutral-500">
+                          Department
+                        </p>
+                        <p className="mt-1 text-sm font-bold text-neutral-950">{aiDept}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] font-bold uppercase text-neutral-500">
+                          Location
+                        </p>
+                        <p className="mt-1 text-sm font-bold text-neutral-950">
+                          {aiLocation}
+                        </p>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-neutral-700">
+                        Issue Title
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={manualTitle}
+                        onChange={(e) => setManualTitle(e.target.value)}
+                        placeholder="Short title of the problem"
+                        className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#DC143C]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-neutral-700">
+                        Category
+                      </label>
+                      <select
+                        value={manualCategory}
+                        onChange={(e) => setManualCategory(e.target.value)}
+                        className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#DC143C]"
+                      >
+                        <option>Wi-Fi & Internet</option>
+                        <option>Classroom & Lab Equipment</option>
+                        <option>Hall Facilities</option>
+                        <option>Sanitation</option>
+                        <option>Food & Canteen</option>
+                        <option>Security</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-neutral-700">
+                        Location
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={qrScanned ? "QR Verified Location" : manualLocation}
+                        onChange={(e) => setManualLocation(e.target.value)}
+                        placeholder="Building / Hall / Room number"
+                        className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#DC143C]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-neutral-700">
+                        Priority
+                      </label>
+                      <select
+                        value={manualPriority}
+                        onChange={(e) =>
+                          setManualPriority(
+                            e.target.value as "Low" | "Medium" | "High" | "Critical"
+                          )
+                        }
+                        className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#DC143C]"
+                      >
+                        <option value="Low">Low</option>
+                        <option value="Medium">Medium</option>
+                        <option value="High">High</option>
+                        <option value="Critical">Critical</option>
+                      </select>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold uppercase text-neutral-700">
+                        Detailed Description
+                      </label>
+                      <textarea
+                        rows={3}
+                        required
+                        value={manualDesc}
+                        onChange={(e) => setManualDesc(e.target.value)}
+                        placeholder="Provide clear details..."
+                        className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-white p-3.5 text-sm outline-none focus:border-[#DC143C]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="cursor-pointer rounded-lg bg-[#DC143C] px-6 py-2.5 text-sm font-bold text-white transition hover:bg-[#B01030] disabled:opacity-60"
+                >
+                  {submitting ? "Submitting..." : "Submit Complaint"}
+                </button>
+              </form>
+            </section>
+          )}
+
+          {/* TAB 3: MY COMPLAINTS */}
+          {activeTab === "complaints" && (
+            <section className="mt-6">
+              <h2 className="text-lg font-extrabold text-neutral-950">My Complaints</h2>
+              <div className="mt-4 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
+                {complaints.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-4 px-5 py-4"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-extrabold text-[#DC143C]">
+                          {item.id}
+                        </span>
+                        <span className="text-xs font-semibold text-neutral-500">
+                          • {item.category} • {item.location}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-sm font-bold text-neutral-950">
+                        {item.title}
+                      </p>
+                      <p className="text-xs text-neutral-500">
+                        Department: {item.department} • Priority: {item.priority}
+                      </p>
+                    </div>
+
+                    <span
+                      className={`rounded-full px-3.5 py-1 text-xs font-bold ${
+                        item.status === "Resolved"
+                          ? "bg-neutral-950 text-white"
+                          : item.status === "In Progress"
+                          ? "bg-[#DC143C] text-white"
+                          : "border border-neutral-300 bg-neutral-100 text-neutral-900"
+                      }`}
+                    >
+                      {item.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* TAB 4: NOTIFICATIONS */}
+          {activeTab === "notifications" && (
+            <section className="mt-6 space-y-3">
+              <h2 className="text-lg font-extrabold text-neutral-950">Notifications</h2>
               {complaints.map((item) => (
                 <div
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-4 px-6 py-4"
+                  className="rounded-xl border border-neutral-200 bg-neutral-50 p-4"
                 >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-extrabold text-[#DC143C]">{item.id}</span>
-                      <span className="text-xs font-semibold text-neutral-500">
-                        • {item.category} • {item.location}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-sm font-bold text-neutral-950">{item.title}</p>
-                    <p className="text-xs text-neutral-500">
-                      Department: {item.department} • Priority: {item.priority}
-                    </p>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-[#DC143C]">
+                      {item.id} • {item.status}
+                    </span>
+                    <span className="text-[11px] font-semibold text-neutral-500">
+                      {item.department}
+                    </span>
                   </div>
-
-                  <span
-                    className={`rounded-full px-3.5 py-1 text-xs font-bold ${
-                      item.status === "Resolved"
-                        ? "bg-neutral-950 text-white"
-                        : item.status === "In Progress"
-                        ? "bg-[#DC143C] text-white"
-                        : "border border-neutral-300 bg-neutral-100 text-neutral-900"
-                    }`}
-                  >
-                    {item.status}
-                  </span>
+                  <p className="mt-1 text-sm font-bold text-neutral-950">{item.title}</p>
+                  <p className="mt-0.5 text-xs text-neutral-600">
+                    Status updated to {item.status} at {item.location}.
+                  </p>
                 </div>
               ))}
-            </div>
-          </div>
-        </section>
-      </main>
+            </section>
+          )}
+
+          {/* TAB 5: FEEDBACK & RATINGS */}
+          {activeTab === "feedback" && (
+            <section className="mt-6 rounded-2xl border border-neutral-200 bg-neutral-50 p-6">
+              <h2 className="text-lg font-extrabold text-neutral-950">
+                Feedback & Ratings
+              </h2>
+              <p className="mt-1 text-xs text-neutral-600">
+                Rate the resolution quality of your campus maintenance requests.
+              </p>
+
+              {feedbackSaved && (
+                <div className="mt-4 rounded-xl border border-neutral-950 bg-neutral-950 px-4 py-3 text-xs font-bold text-white">
+                  {feedbackSaved}
+                </div>
+              )}
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setFeedbackSaved(
+                    `Thank you! Rated ${rating}/5 for CampusFix resolution service.`
+                  );
+                  setFeedbackText("");
+                }}
+                className="mt-4 space-y-4"
+              >
+                <div>
+                  <label className="block text-xs font-bold uppercase text-neutral-700">
+                    Rating (1 to 5)
+                  </label>
+                  <div className="mt-2 flex gap-2">
+                    {[1, 2, 3, 4, 5].map((num) => (
+                      <button
+                        key={num}
+                        type="button"
+                        onClick={() => setRating(num)}
+                        className={`cursor-pointer rounded-lg px-4 py-2 text-xs font-extrabold ${
+                          rating === num
+                            ? "bg-[#DC143C] text-white"
+                            : "border border-neutral-300 bg-white text-neutral-950"
+                        }`}
+                      >
+                        {num} ★
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-neutral-700">
+                    Comments
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={feedbackText}
+                    onChange={(e) => setFeedbackText(e.target.value)}
+                    placeholder="Share your experience with the department response..."
+                    className="mt-1.5 w-full rounded-xl border border-neutral-300 bg-white p-3.5 text-sm outline-none focus:border-[#DC143C]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="cursor-pointer rounded-lg bg-[#DC143C] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#B01030]"
+                >
+                  Submit Feedback
+                </button>
+              </form>
+            </section>
+          )}
+        </main>
+      </div>
     </div>
   );
 }
