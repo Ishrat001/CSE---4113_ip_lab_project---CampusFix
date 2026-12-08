@@ -5,52 +5,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
 
-const CATEGORIES = [
-  "Food & Canteen",
-  "Wi-Fi & Internet Connectivity",
-  "Security",
-  "Classroom & Lab Equipment",
-  "Sanitation",
-  "Hall Facilities",
-  "Other",
-] as const;
-
-const CAMPUS_AREAS = [
-  "Department",
-  "Residential Hall",
-  "Common Area",
-] as const;
-
-const BUILDINGS_BY_AREA: Record<
-  (typeof CAMPUS_AREAS)[number],
-  string[]
-> = {
-  Department: [
-    "CSE Department (Curzon / Science Annex)",
-    "Science Complex",
-    "Arts Building",
-    "Business Studies Faculty",
-    "Institute of Information Technology (IIT)",
-  ],
-  "Residential Hall": [
-    "Kabi Sufia Kamal Hall",
-    "Roqueya Hall",
-    "Bangabandhu Sheikh Mujibur Rahman Hall",
-    "Shaheed Sergeant Zahurul Haque Hall",
-    "Jagannath Hall",
-  ],
-  "Common Area": [
-    "TSC (Teacher-Student Centre)",
-    "Central Library",
-    "Central Canteen & Cafeteria",
-    "Curzon Hall Premises",
-    "Central Field / Shaheed Minar Area",
-  ],
-};
-
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_TYPES = ["image/png", "image/jpeg"];
-
 type ComplaintItem = {
   id: string;
   title: string;
@@ -1399,10 +1353,7 @@ export default function StudentHomePage() {
           {/* TAB 3: MY COMPLAINTS */}
           {activeTab === "complaints" && (
             <section className="mt-6">
-              <h2 className="text-lg font-extrabold text-neutral-950">
-                My Complaints
-              </h2>
-
+              <h2 className="text-lg font-extrabold text-neutral-950">My Complaints</h2>
               <div className="mt-4 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white">
                 {complaints.map((item) => (
                   <div
@@ -1418,14 +1369,11 @@ export default function StudentHomePage() {
                           • {item.category} • {item.location}
                         </span>
                       </div>
-
                       <p className="mt-1 text-sm font-bold text-neutral-950">
                         {item.title}
                       </p>
-
                       <p className="text-xs text-neutral-500">
-                        Department: {item.department} • Priority:{" "}
-                        {item.priority}
+                        Department: {item.department} • Priority: {item.priority}
                       </p>
                     </div>
 
@@ -1434,8 +1382,8 @@ export default function StudentHomePage() {
                         item.status === "Resolved"
                           ? "bg-neutral-950 text-white"
                           : item.status === "In Progress"
-                            ? "bg-[#DC143C] text-white"
-                            : "border border-neutral-300 bg-neutral-100 text-neutral-900"
+                          ? "bg-[#DC143C] text-white"
+                          : "border border-neutral-300 bg-neutral-100 text-neutral-900"
                       }`}
                     >
                       {item.status}
@@ -1449,10 +1397,7 @@ export default function StudentHomePage() {
           {/* TAB 4: NOTIFICATIONS */}
           {activeTab === "notifications" && (
             <section className="mt-6 space-y-3">
-              <h2 className="text-lg font-extrabold text-neutral-950">
-                Notifications
-              </h2>
-
+              <h2 className="text-lg font-extrabold text-neutral-950">Notifications</h2>
               {complaints.map((item) => (
                 <div
                   key={item.id}
@@ -1462,16 +1407,11 @@ export default function StudentHomePage() {
                     <span className="text-xs font-extrabold text-[#DC143C]">
                       {item.id} • {item.status}
                     </span>
-
                     <span className="text-[11px] font-semibold text-neutral-500">
                       {item.department}
                     </span>
                   </div>
-
-                  <p className="mt-1 text-sm font-bold text-neutral-950">
-                    {item.title}
-                  </p>
-
+                  <p className="mt-1 text-sm font-bold text-neutral-950">{item.title}</p>
                   <p className="mt-0.5 text-xs text-neutral-600">
                     Status updated to {item.status} at {item.location}.
                   </p>
@@ -1486,10 +1426,8 @@ export default function StudentHomePage() {
               <h2 className="text-lg font-extrabold text-neutral-950">
                 Feedback & Ratings
               </h2>
-
               <p className="mt-1 text-xs text-neutral-600">
-                Rate the resolution quality of your campus maintenance
-                requests.
+                Rate the resolution quality of your campus maintenance requests.
               </p>
 
               {feedbackSaved && (
@@ -1512,7 +1450,6 @@ export default function StudentHomePage() {
                   <label className="block text-xs font-bold uppercase text-neutral-700">
                     Rating (1 to 5)
                   </label>
-
                   <div className="mt-2 flex gap-2">
                     {[1, 2, 3, 4, 5].map((num) => (
                       <button
@@ -1535,7 +1472,6 @@ export default function StudentHomePage() {
                   <label className="block text-xs font-bold uppercase text-neutral-700">
                     Comments
                   </label>
-
                   <textarea
                     rows={3}
                     required
