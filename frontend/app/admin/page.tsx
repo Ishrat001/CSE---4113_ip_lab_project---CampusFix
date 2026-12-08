@@ -23,6 +23,7 @@ type AdminTab =
 
 export default function AdminHomePage() {
   const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [adminName, setAdminName] = useState("Admin");
   const [adminEmail, setAdminEmail] = useState("");
@@ -179,30 +180,62 @@ export default function AdminHomePage() {
       {/* Main Layout: Left Sidebar + Right Console */}
       <div className="mx-auto flex min-h-[calc(100vh-61px)] max-w-7xl flex-col md:flex-row">
         {/* Left Navigation Sidebar */}
+        {/* Left Navigation Sidebar */}
         <aside className="w-full shrink-0 border-b border-neutral-200 bg-neutral-50 p-4 md:w-64 md:border-r md:border-b-0">
-          <p className="px-3 text-[11px] font-extrabold uppercase tracking-widest text-neutral-500">
-            ADMIN MENU
-          </p>
+          <div className="flex items-center justify-between px-1">
+            {!menuOpen ? (
+              <button
+                type="button"
+                onClick={() => setMenuOpen(true)}
+                aria-label="Open menu"
+                className="flex cursor-pointer flex-col justify-center gap-1.5 rounded-lg border border-neutral-300 bg-white p-2.5 text-neutral-950 transition hover:border-[#DC143C] hover:text-[#DC143C]"
+              >
+                <span className="block h-0.5 w-5 bg-current" />
+                <span className="block h-0.5 w-5 bg-current" />
+                <span className="block h-0.5 w-5 bg-current" />
+              </button>
+            ) : (
+              <span className="text-xs font-extrabold uppercase tracking-widest text-neutral-700">
+                Options
+              </span>
+            )}
 
-          <nav className="mt-3 flex flex-row gap-1.5 overflow-x-auto md:flex-col">
-            {navItems.map((nav) => {
-              const isActive = activeTab === nav.id;
-              return (
-                <button
-                  key={nav.id}
-                  type="button"
-                  onClick={() => setActiveTab(nav.id)}
-                  className={`cursor-pointer whitespace-nowrap rounded-lg px-3.5 py-2.5 text-left text-sm font-bold transition ${
-                    isActive
-                      ? "bg-[#DC143C] text-white"
-                      : "text-neutral-800 hover:bg-neutral-200/70 hover:text-neutral-950"
-                  }`}
-                >
-                  {nav.label}
-                </button>
-              );
-            })}
-          </nav>
+            {menuOpen && (
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                aria-label="Close menu"
+                className="cursor-pointer rounded-lg border border-neutral-950 bg-neutral-950 px-2.5 py-1 text-sm font-extrabold text-white transition hover:bg-[#DC143C] hover:border-[#DC143C]"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          {menuOpen && (
+            <nav className="mt-3 flex flex-col gap-1.5">
+              {navItems.map((nav) => {
+                const isActive = activeTab === nav.id;
+                return (
+                  <button
+                    key={nav.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(nav.id);
+                      setMenuOpen(false);
+                    }}
+                    className={`cursor-pointer rounded-lg px-3.5 py-2.5 text-left text-sm font-bold transition ${
+                      isActive
+                        ? "bg-[#DC143C] text-white"
+                        : "text-neutral-800 hover:bg-neutral-200/70 hover:text-neutral-950"
+                    }`}
+                  >
+                    {nav.label}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
         </aside>
 
         {/* Right Main Content */}
