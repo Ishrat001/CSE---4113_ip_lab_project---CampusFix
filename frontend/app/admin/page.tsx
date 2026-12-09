@@ -222,6 +222,15 @@ export default function AdminHomePage() {
                     onClick={() => {
                       setActiveTab(nav.id);
                       setMenuOpen(false);
+                      if (nav.id === "management") {
+                        router.push("/admin/complaints");
+                      } else if (nav.id === "history") {
+                        router.push("/admin/history");
+                      } else if (nav.id === "analytics") {
+                        router.push("/admin/analytics");
+                      } else if (nav.id === "reviews") {
+                        router.push("/admin/reviews");
+                      }
                     }}
                     className={`cursor-pointer rounded-lg px-3.5 py-2.5 text-left text-sm font-bold transition ${
                       isActive
