@@ -103,24 +103,17 @@ export default function StudentWorkspaceSections({
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
 
-    if (notifRows && notifRows.length > 0) {
-      const typedNotifs = notifRows as NotificationRecord[];
-      setNotifications(typedNotifs);
-      onUnreadChange?.(typedNotifs.filter((n) => !n.is_read).length);
-    } else {
-      // Fallback derived notifications from current complaints if DB table is empty
-      const fallbackNotifs: NotificationRecord[] = complaints.map((c, idx) => ({
-        id: `local-notif-${c.id}-${idx}`,
-        complaint_id: c.id,
-        complaint_code: c.complaint_code || c.id,
-        title: `Status: ${c.status}`,
-        message: `${c.title} (${c.location}) is currently ${c.status} under ${c.department}.`,
-        is_read: c.status === "Resolved",
-        created_at: c.created_at || new Date().toISOString(),
-      }));
-      setNotifications(fallbackNotifs);
-      onUnreadChange?.(fallbackNotifs.filter((n) => !n.is_read).length);
-    }
+    
+      if (notifRows && notifRows.length > 0) {
+        const typedNotifs = notifRows as NotificationRecord[];
+        setNotifications(typedNotifs);
+        onUnreadChange?.(typedNotifs.filter((n) => !n.is_read).length);
+      } else {
+        // No actual notification exists yet.
+        // Do not generate notifications from complaint records.
+        setNotifications([]);
+        onUnreadChange?.(0);
+      }
 
     const { data: fbRows } = await supabase
       .from("complaint_feedback")

@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -6,6 +7,8 @@ import { supabase } from "../../lib/supabase";
 
 type AdminComplaint = {
   id: string;
+  user_id?: string;
+  complaint_code?: string;
   title: string;
   category: string;
   location: string;
@@ -65,6 +68,7 @@ export default function AdminHomePage() {
     const loadAdmin = async () => {
       const { data } = await supabase.auth.getSession();
       const user = data.session?.user;
+
       if (!user) {
         router.push("/");
         return;
@@ -87,14 +91,19 @@ export default function AdminHomePage() {
         profile?.full_name || user.user_metadata?.full_name || "Admin"
       );
 
-      const { data: dbItems } = await supabase
+      const { data: dbItems, error: complaintsError } = await supabase
         .from("complaints")
-        .select("id, title, category, location, priority, department, status")
+        .select(
+          "id, user_id, complaint_code, title, category, location, priority, department, status"
+        )
         .order("created_at", { ascending: false });
 
-      if (dbItems && dbItems.length > 0) {
-        setItems(dbItems as AdminComplaint[]);
+      if (complaintsError) {
+        console.error("Error loading complaints:", complaintsError);
+        return;
       }
+
+      setItems((dbItems || []) as AdminComplaint[]);
     };
 
     loadAdmin();
@@ -104,11 +113,67 @@ export default function AdminHomePage() {
     id: string,
     nextStatus: "Pending" | "In Progress" | "Resolved"
   ) => {
+    const currentComplaint = items.find((item) => item.id === id);
+
+    if (!currentComplaint) return;
+
+    // Do nothing if the status has not changed.
+    if (currentComplaint.status === nextStatus) return;
+
+    // Update the complaint in Supabase first.
+    const { data: updatedComplaint, error: updateError } = await supabase
+      .from("complaints")
+      .update({ status: nextStatus })
+      .eq("id", id)
+      .select(
+        "id, user_id, complaint_code, title, location, department"
+      )
+      .single();
+
+    if (updateError || !updatedComplaint) {
+      console.error("Complaint status update failed:", updateError);
+      alert("Could not update complaint status. Please try again.");
+      return;
+    }
+
+    // Update the frontend only after the database update succeeds.
     setItems((prev) =>
-      prev.map((row) => (row.id === id ? { ...row, status: nextStatus } : row))
+      prev.map((row) =>
+        row.id === id ? { ...row, status: nextStatus } : row
+      )
     );
 
-    await supabase.from("complaints").update({ status: nextStatus }).eq("id", id);
+    // A real complaint must have an owner.
+    if (!updatedComplaint.user_id) {
+      console.error("The complaint has no user_id.");
+      alert(
+        "Status updated, but the complaint owner could not be identified. No notification was created."
+      );
+      return;
+    }
+
+    // Create a notification for the complaint owner.
+    const { error: notificationError } = await supabase
+      .from("notifications")
+      .insert({
+        user_id: updatedComplaint.user_id,
+        complaint_id: updatedComplaint.id,
+        complaint_code:
+          updatedComplaint.complaint_code || updatedComplaint.id,
+        title: `Complaint status updated: ${nextStatus}`,
+        message: `Your complaint "${updatedComplaint.title}" at ${updatedComplaint.location} is now ${nextStatus}. Department: ${updatedComplaint.department}.`,
+        is_read: false,
+      });
+
+    if (notificationError) {
+      console.error("Notification creation failed:", notificationError);
+      alert(
+        "Complaint status was updated, but the notification could not be created. Check notification table permissions."
+      );
+      return;
+    }
+
+    alert(`Complaint status updated to ${nextStatus}. Student notified.`);
   };
 
   const handleLogout = async () => {

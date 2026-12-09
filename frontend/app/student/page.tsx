@@ -4,6 +4,56 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../lib/supabase";
+const ALLOWED_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+];
+
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+const CATEGORIES = [
+  "Food & Canteen",
+  "Wi-Fi & Internet Connectivity",
+  "Security",
+  "Classroom & Lab Equipment",
+  "Sanitation",
+  "Hall Facilities",
+  "Other",
+] as const;
+
+const CAMPUS_AREAS = [
+  "Department",
+  "Residential Hall",
+  "Common Area",
+] as const;
+
+const BUILDINGS_BY_AREA: Record<
+  (typeof CAMPUS_AREAS)[number],
+  string[]
+> = {
+  Department: [
+    "CSE Department (Curzon / Science Annex)",
+    "Science Complex",
+    "Arts Building",
+    "Business Studies Faculty",
+    "Institute of Information Technology (IIT)",
+  ],
+  "Residential Hall": [
+    "Kabi Sufia Kamal Hall",
+    "Roqueya Hall",
+    "Bangabandhu Sheikh Mujibur Rahman Hall",
+    "Shaheed Sergeant Zahurul Haque Hall",
+    "Jagannath Hall",
+  ],
+  "Common Area": [
+    "TSC (Teacher-Student Centre)",
+    "Central Library",
+    "Central Canteen & Cafeteria",
+    "Curzon Hall Premises",
+    "Central Field / Shaheed Minar Area",
+  ],
+};
 
 type ComplaintItem = {
   id: string;
