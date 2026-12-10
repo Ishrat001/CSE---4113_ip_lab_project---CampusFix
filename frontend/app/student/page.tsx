@@ -57,6 +57,7 @@ const BUILDINGS_BY_AREA: Record<
 
 type ComplaintItem = {
   id: string;
+  complaint_code?: string;
   title: string;
   category: string;
   location: string;
@@ -133,39 +134,15 @@ export default function StudentHomePage() {
     useState<SubmittedReceipt | null>(null);
 
   // Feedback state
+  // Feedback state
   const [rating, setRating] = useState<number>(5);
   const [feedbackText, setFeedbackText] = useState("");
   const [feedbackSaved, setFeedbackSaved] = useState<string | null>(null);
-
-  const [complaints, setComplaints] = useState<ComplaintItem[]>([
-    {
-      id: "CF-101",
-      title: "Projector & AC water leakage in Lab 302",
-      category: "Classroom & Lab Equipment",
-      location: "Science Complex • Room 302",
-      priority: "High",
-      department: "Engineering & Maintenance Office",
-      status: "In Progress",
-    },
-    {
-      id: "CF-102",
-      title: "Hall 4th floor east wing Wi-Fi router reset",
-      category: "Wi-Fi & Internet",
-      location: "Kabi Sufia Kamal Hall • 4F East",
-      priority: "Medium",
-      department: "ICT Cell / Network Support",
-      status: "Resolved",
-    },
-    {
-      id: "CF-103",
-      title: "Academic building 2nd floor water line check",
-      category: "Sanitation",
-      location: "Academic Building • 2nd Floor",
-      priority: "Critical",
-      department: "Plumbing & Facilities Unit",
-      status: "Pending",
-    },
-  ]);
+  const [selectedComplaintId, setSelectedComplaintId] = useState("");
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [submittedFeedbackIds, setSubmittedFeedbackIds] = useState<string[]>([]);
+  const [complaints, setComplaints] = useState<ComplaintItem[]>([]);
+    
 
   const [submitting, setSubmitting] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
@@ -201,22 +178,39 @@ export default function StudentHomePage() {
           "Student"
       );
 
-      const { data: dbComplaints } = await supabase
-        .from("complaints")
-        .select(
-          "id, title, category, location, priority, department, status, created_at"
-        )
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false });
+      const { data: dbComplaints, error: complaintsError } = await supabase
+  .from("complaints")
+  .select(
+    "id, complaint_code, title, category, location, priority, department, status, created_at"
+  )
+  .eq("user_id", user.id)
+  .order("created_at", { ascending: false });
 
-      if (dbComplaints && dbComplaints.length > 0) {
-        setComplaints(dbComplaints as ComplaintItem[]);
-      }
-    };
+if (complaintsError) {
+  console.error("Error loading complaints:", complaintsError.message);
+  setComplaints([]);
+} else {
+  setComplaints((dbComplaints || []) as ComplaintItem[]);
+}
 
-    loadStudent();
-  }, [router]);
+// Load complaints for which this student has already submitted feedback
+const { data: existingFeedback, error: feedbackLoadError } = await supabase
+  .from("complaint_feedback")
+  .select("complaint_id")
+  .eq("user_id", user.id);
 
+if (feedbackLoadError) {
+  console.error("Error loading existing feedback:", feedbackLoadError.message);
+} else {
+  setSubmittedFeedbackIds(
+    (existingFeedback || []).map((item) => item.complaint_id)
+  );
+}
+}; // End of loadStudent
+
+loadStudent();
+}, [router]); // End of useEffect
+    
   // AI classification - existing functionality
   const runAiClassification = () => {
     const text = promptInput.toLowerCase();
@@ -337,7 +331,85 @@ export default function StudentHomePage() {
       setSubmitting(false);
     }
   };
+  
+  // Submit feedback to Supabase
+const handleFeedbackSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
 
+  if (feedbackSubmitting) return;
+
+  setFeedbackSaved(null);
+
+  if (!selectedComplaintId) {
+    setFeedbackSaved("Please select a resolved complaint.");
+    return;
+  }
+
+  if (!feedbackText.trim()) {
+    setFeedbackSaved("Please enter your feedback.");
+    return;
+  }
+
+  const selectedComplaint = complaints.find(
+    (item) => item.id === selectedComplaintId
+  );
+
+  if (!selectedComplaint || selectedComplaint.status !== "Resolved") {
+    setFeedbackSaved("Feedback can only be submitted for resolved complaints.");
+    return;
+  }
+
+  if (submittedFeedbackIds.includes(selectedComplaintId)) {
+    setFeedbackSaved("You have already submitted feedback for this complaint.");
+    return;
+  }
+
+  setFeedbackSubmitting(true);
+
+  try {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      throw new Error("Your session has expired. Please log in again.");
+    }
+
+    const { error } = await supabase
+      .from("complaint_feedback")
+      .insert({
+        id: crypto.randomUUID(),
+        complaint_id: selectedComplaintId,
+        user_id: user.id,
+        rating,
+        comment: feedbackText.trim(),
+        created_at: new Date().toISOString(),
+      });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    setSubmittedFeedbackIds((prev) => [...prev, selectedComplaintId]);
+
+    setFeedbackSaved(
+      "Thank you! Your feedback has been submitted successfully."
+    );
+
+    setFeedbackText("");
+    setSelectedComplaintId("");
+    setRating(5);
+  } catch (error) {
+    setFeedbackSaved(
+      error instanceof Error
+        ? `Feedback submission failed: ${error.message}`
+        : "Unable to submit feedback. Please try again."
+    );
+  } finally {
+    setFeedbackSubmitting(false);
+  }
+};
   // Generate complaint ID for Manual Form
   const generateComplaintId = () => {
     const now = new Date();
@@ -543,7 +615,8 @@ export default function StudentHomePage() {
 
       // Add the successfully inserted complaint to the dashboard list
       const newComplaint: ComplaintItem = {
-        id: insertedComplaint.complaint_code,
+        id: insertedComplaint.id,
+        complaint_code: insertedComplaint.complaint_code,
         title: manualTitle.trim(),
         category: manualCategory,
         location: fullLocation,
@@ -850,7 +923,7 @@ export default function StudentHomePage() {
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-extrabold text-[#DC143C]">
-                            {item.id}
+                          {item.complaint_code || item.id}
                           </span>
                           <span className="text-xs text-neutral-500">
                             • {item.location} • {item.priority}
@@ -1413,7 +1486,7 @@ export default function StudentHomePage() {
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-extrabold text-[#DC143C]">
-                          {item.id}
+                        {item.complaint_code || item.id}
                         </span>
                         <span className="text-xs font-semibold text-neutral-500">
                           • {item.category} • {item.location}
@@ -1455,7 +1528,7 @@ export default function StudentHomePage() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-extrabold text-[#DC143C]">
-                      {item.id} • {item.status}
+                    {item.complaint_code || item.id} • {item.status}
                     </span>
                     <span className="text-[11px] font-semibold text-neutral-500">
                       {item.department}
@@ -1480,65 +1553,109 @@ export default function StudentHomePage() {
                 Rate the resolution quality of your campus maintenance requests.
               </p>
 
+              
               {feedbackSaved && (
-                <div className="mt-4 rounded-xl border border-neutral-950 bg-neutral-950 px-4 py-3 text-xs font-bold text-white">
-                  {feedbackSaved}
-                </div>
-              )}
+  <div className="mt-4 rounded-xl border border-neutral-950 bg-neutral-950 px-4 py-3 text-xs font-bold text-white">
+    {feedbackSaved}
+  </div>
+)}
 
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setFeedbackSaved(
-                    `Thank you! Rated ${rating}/5 for CampusFix resolution service.`
-                  );
-                  setFeedbackText("");
-                }}
-                className="mt-4 space-y-4"
-              >
-                <div>
-                  <label className="block text-xs font-bold uppercase text-neutral-700">
-                    Rating (1 to 5)
-                  </label>
-                  <div className="mt-2 flex gap-2">
-                    {[1, 2, 3, 4, 5].map((num) => (
-                      <button
-                        key={num}
-                        type="button"
-                        onClick={() => setRating(num)}
-                        className={`cursor-pointer rounded-lg px-4 py-2 text-xs font-extrabold ${
-                          rating === num
-                            ? "bg-[#DC143C] text-white"
-                            : "border border-neutral-300 bg-white text-neutral-950"
-                        }`}
-                      >
-                        {num} ★
-                      </button>
-                    ))}
-                  </div>
-                </div>
+{(() => {
+  const eligibleComplaints = complaints.filter(
+    (item) =>
+      item.status === "Resolved" &&
+      !submittedFeedbackIds.includes(item.id)
+  );
 
-                <div>
-                  <label className="block text-xs font-bold uppercase text-neutral-700">
-                    Comments
-                  </label>
-                  <textarea
-                    rows={3}
-                    required
-                    value={feedbackText}
-                    onChange={(e) => setFeedbackText(e.target.value)}
-                    placeholder="Share your experience with the department response..."
-                    className="mt-1.5 w-full rounded-xl border border-neutral-300 bg-white p-3.5 text-sm outline-none focus:border-[#DC143C]"
-                  />
-                </div>
+  if (eligibleComplaints.length === 0) {
+    return (
+      <div className="mt-5 rounded-xl border border-neutral-200 bg-white p-4">
+        <p className="text-sm font-bold text-neutral-950">
+          No complaints available for feedback.
+        </p>
+        <p className="mt-1 text-xs text-neutral-600">
+          You can submit feedback after one of your complaints is resolved.
+          If you have already reviewed all resolved complaints, thank you!
+        </p>
+      </div>
+    );
+  }
 
-                <button
-                  type="submit"
-                  className="cursor-pointer rounded-lg bg-[#DC143C] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#B01030]"
-                >
-                  Submit Feedback
-                </button>
-              </form>
+  return (
+    <form
+      onSubmit={handleFeedbackSubmit}
+      className="mt-4 space-y-4"
+    >
+      <div>
+        <label className="block text-xs font-bold uppercase text-neutral-700">
+          Select Resolved Complaint
+        </label>
+
+        <select
+          required
+          value={selectedComplaintId}
+          onChange={(e) => setSelectedComplaintId(e.target.value)}
+          className="mt-1.5 w-full rounded-lg border border-neutral-300 bg-white px-3.5 py-2.5 text-sm text-neutral-950 outline-none focus:border-[#DC143C]"
+        >
+          <option value="">Choose a complaint</option>
+
+          {eligibleComplaints.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.complaint_code || item.id} — {item.title}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label className="block text-xs font-bold uppercase text-neutral-700">
+          Rating (1 to 5)
+        </label>
+
+        <div className="mt-2 flex gap-2">
+          {[1, 2, 3, 4, 5].map((num) => (
+            <button
+              key={num}
+              type="button"
+              onClick={() => setRating(num)}
+              className={`cursor-pointer rounded-lg px-4 py-2 text-xs font-extrabold ${
+                rating === num
+                  ? "bg-[#DC143C] text-white"
+                  : "border border-neutral-300 bg-white text-neutral-950"
+              }`}
+            >
+              {num} ★
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-xs font-bold uppercase text-neutral-700">
+          Comments
+        </label>
+
+        <textarea
+          rows={3}
+          required
+          value={feedbackText}
+          onChange={(e) => setFeedbackText(e.target.value)}
+          placeholder="Share your experience with the department response..."
+          className="mt-1.5 w-full rounded-xl border border-neutral-300 bg-white p-3.5 text-sm outline-none focus:border-[#DC143C]"
+        />
+      </div>
+
+      <button
+        type="submit"
+        disabled={feedbackSubmitting || !selectedComplaintId}
+        className="cursor-pointer rounded-lg bg-[#DC143C] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#B01030] disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {feedbackSubmitting ? "Submitting..." : "Submit Feedback"}
+      </button>
+    </form>
+  );
+})()}
+              
             </section>
           )}
         </main>
